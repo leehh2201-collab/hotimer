@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>HO TIMER</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="HO TIMER">
+<meta name="theme-color" content="#ffffff">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none; }
+  canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
+  #safe { position: fixed; visibility: hidden; pointer-events: none;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="safe"></div>
+<script>
+"use strict";
+/*
+ * HO TIMER (웹앱 / iPhone 용) - Time Timer 스타일, 최대 4시간
+ *  - 가운데 큰 다이얼: 분 (드래그 1분 단위), 왼쪽 위: 시 (0~3, 드래그 1시간 단위),
+ *    오른쪽 위: 초 (분 다이얼의 초 표시, 조작 없음)
+ *  - 놓으면 카운트다운 시작, 1초마다 감소, 0이면 멈춤 + 깜빡임 (탭하면 해제)
+ *  - 분 다이얼 가운데 동그란 부분 탭 → 시계 모드 (큰 시각 + 지난달/이번달/다음달 달력)
+ *  - 오른쪽 아래 HO TIMER 탭 → 배색 변경 (White → Black → Olive)
+ *  - 키보드: ↑ +10분, ↓ -10분, → +1분, ← -1분
+ */
+
+// ================================================================ 배색
+const THEMES = [
+  { name: "White", face: [255,255,255], text: [0,0,0],       remain: [255,140,0], sat: [0,90,220],    sun: [225,30,30] },
+  { name: "Black", face: [64,64,64],    text: [255,255,255], remain: [255,255,255], sat: [120,175,255], sun: [255,110,110] },
+  { name: "Olive", face: [78,82,22],    text: [255,255,255], remain: [139,0,0],   sat: [150,195,255], sun: [255,125,115] },
+];
+const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
+const shade = (c, f) => c.map(x => Math.round(x * f));
+
+// ================================================================ 한국 공휴일 (대체공휴일 포함)
+const LUNAR = {   // 설날, 부처님오신날, 추석 (양력)  ※ 설날/추석은 전날~다음날 3일
+  2025: ["01-29", "05-05", "10-06"], 2026: ["02-17", "05-24", "09-25"],
+  2027: ["02-07", "05-13", "09-15"], 2028: ["01-26", "05-02", "10-03"],
+  2029: ["02-13", "05-20", "09-22"], 2030: ["02-03", "05-09", "09-12"],
+};
+const EXTRA = ["2025-01-27", "2025-06-03", "2026-06-03", "2028-04-12"];   // 선거일, 임시공휴일
+const holidayCache = {};
+const ymd = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+const dateOf = k => new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100);
+const plusDays = (k, n) => { const d = dateOf(k); d.setDate(d.getDate() + n); return ymd(d); };
+const dow = k => dateOf(k).getDay();     // 0 = 일 ... 6 = 토
+
+function holidaysOf(year) {
+  if (holidayCache[year]) return holidayCache[year];
+  const count = new Map();
+  const add = k => count.set(k, (count.get(k) || 0) + 1);
+  const groups = [];   // [dates, rule]  'w' = 토·일 겹치면 대체, 's' = 일요일 겹치면 대체
+  const fixed = [[101, 0], [301, 1], [505, 1], [606, 0], [815, 1], [1003, 1], [1009, 1], [1225, 1]];
+  if (year >= 2026) fixed.push([501, 1], [717, 1]);       // 노동절, 제헌절 (2026~)
+  for (const [md, sub] of fixed) { const k = year * 10000 + md; add(k); if (sub) groups.push([[k], "w"]); }
+  if (LUNAR[year]) {
+    const [s, b, c] = LUNAR[year].map(x => year * 10000 + parseInt(x.replace("-", ""), 10));
+    const seol = [plusDays(s, -1), s, plusDays(s, 1)], chu = [plusDays(c, -1), c, plusDays(c, 1)];
+    seol.forEach(add); chu.forEach(add); add(b);
+    groups.push([seol, "s"], [[b], "w"], [chu, "s"]);
+  }
+  for (const e of EXTRA) { const k = parseInt(e.replace(/-/g, ""), 10); if (Math.floor(k / 10000) === year) add(k); }
+  const result = new Set(count.keys()), compensated = new Set();
+  groups.sort((a, b) => a[0][0] - b[0][0]);
+  for (const [dates, rule] of groups) {
+    let need = 0;
+    for (const k of dates) {
+      const w = dow(k);
+      if ((rule === "w" && (w === 0 || w === 6)) || (rule === "s" && w === 0)) need++;
+      else if (count.get(k) > 1 && !compensated.has(k)) { compensated.add(k); need++; }
+    }
+    let cur = dates[dates.length - 1];
+    while (need > 0) {
+      cur = plusDays(cur, 1);
+      const w = dow(cur);
+      if (w !== 0 && w !== 6 && !result.has(cur)) { result.add(cur); need--; }
+    }
+  }
+  return (holidayCache[year] = result);
+}
+const isHoliday = (y, m, d) => holidaysOf(y).has(y * 10000 + m * 100 + d);
+
+// ================================================================ 다이얼 정의 (540 x 716 기준)
+const R_SECTOR = 540 * 0.315, R_NUM = 540 * 0.395, R_KNOB = 540 * 0.12, R_KNOB_SUB = 17, SUB_SCALE = 0.4;
+const BASE_W = 540, BASE_H = 716;
+const MAX_MIN = 60, MAX_HOURS = 3, MAX_TOTAL = MAX_HOURS * 3600 + MAX_MIN * 60;
+const range = (n, step = 1) => Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
+const dialMin = { bx: 270, by: 444, scale: 1, steps: 60, font: 31,
+  ticks: range(60).map(m => [m, m % 5 === 0]), labels: range(60, 5).map(m => [m, String(m)]) };
+const dialHour = { bx: 125, by: 128, scale: SUB_SCALE, steps: 4, font: 17,
+  ticks: range(16).map(q => [q / 4, q % 4 === 0]), labels: range(4).map(h => [h, String(h)]) };
+const dialSec = { bx: 415, by: 128, scale: SUB_SCALE, steps: 60, font: 14,
+  ticks: range(60).map(m => [m, m % 5 === 0]), labels: range(60, 5).map(m => [m, String(m)]) };
+const DIALS = [dialMin, dialHour, dialSec];
+
+// ================================================================ 상태
+const STORE = "ho_timer_state";
+let theme = THEMES[0], hours = 0, minutes = 0, endAt = 0, alarmStart = -1;
+let dragging = null, clockMode = false, pressKnob = false, pressX = 0, pressY = 0, lastClock = "";
+
+function loadState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE) || "{}");
+    theme = THEMES.find(t => t.name === s.theme) || THEMES[0];
+    hours = s.hours || 0; minutes = s.minutes || 0; endAt = s.endAt || 0;
+    alarmStart = s.alarm ? performance.now() : -1;
+  } catch (e) { /* 저장소 사용 불가 - 기본값 */ }
+}
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify({ theme: theme.name, hours, minutes, endAt, alarm: alarmStart >= 0 }));
+  } catch (e) { }
+}
+const seconds = () => Math.round(minutes * 60) % 60;
+
+// ================================================================ 카운트다운
+function setValues(h, m) {
+  hours = Math.max(0, Math.min(MAX_HOURS, h | 0));
+  minutes = Math.max(0, Math.min(MAX_MIN, m));
+}
+function setRemaining(secF) {      // 남은 초 → 시/분 (예: 6000초 → 시 1, 분 40)
+  const sec = Math.max(0, Math.min(MAX_TOTAL, Math.ceil(secF - 1e-6)));
+  const h = Math.min(MAX_HOURS, Math.floor(sec / 3600));
+  setValues(h, (sec - h * 3600) / 60);
+}
+const totalSec = () => hours * 3600 + minutes * 60;
+const remainingSec = () => endAt === 0 ? totalSec() : Math.max(0, endAt - Date.now()) / 1000;
+function start() {
+  const t = totalSec();
+  endAt = t > 0 ? Date.now() + t * 1000 : 0;
+  save();
+}
+function tick() {
+  if (endAt !== 0 && !dragging) {
+    const rem = endAt - Date.now();
+    if (rem <= 0) { endAt = 0; setValues(0, 0); startAlarm(); }
+    else setRemaining(rem / 1000);           // 1초 단위로 감소
+  }
+}
+function adjust(delta) {                     // 방향키: 전체 남은 시간 증감
+  if (dragging) return;
+  stopAlarm();
+  clockMode = false;
+  const rem = Math.max(0, Math.min(MAX_TOTAL, remainingSec() + delta * 60));
+  const running = endAt !== 0;
+  setRemaining(rem);
+  if (rem <= 0) { endAt = 0; save(); }
+  else if (running) { endAt = Date.now() + rem * 1000; save(); }
+  else start();
+  draw();
+}
+
+// ================================================================ 알람 (깜빡임)
+function startAlarm() {
+  if (alarmStart < 0) alarmStart = performance.now();
+  clockMode = false;
+  save();
+  if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+}
+function stopAlarm() {
+  if (alarmStart < 0) return false;
+  alarmStart = -1;
+  save();
+  return true;
+}
+
+// ================================================================ 화면
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const FONT = '-apple-system, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", Roboto, sans-serif';
+let W = 0, H = 0, k = 1, inset = { t: 0, r: 0, b: 0, l: 0 };
+const centers = new Map();
+const sx = d => centers.get(d)[0], sy = d => centers.get(d)[1];
+let brandBox = [0, 0, 0, 0];
+
+function readInsets() {
+  const cs = getComputedStyle(document.getElementById("safe"));
+  inset = { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0,
+            b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+}
+
+/* 분 다이얼은 화면 가운데, 시 다이얼은 왼쪽 위 모서리, 초 다이얼은 오른쪽 위 모서리.
+   화면이 정사각형에 가까워 겹치면 540 x 716 세로 배치 사용. */
+function layout() {
+  const dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  readInsets();
+  const aw = W - inset.l - inset.r, ah = H - inset.t - inset.b;   // 노치/홈바 제외 영역
+  const pad = 20, mainR = R_NUM + 20, subR = R_NUM * SUB_SCALE + 12;
+  const mx = inset.l + aw / 2, my = inset.t + ah / 2;
+  const fits = s => Math.hypot(mx - inset.l - (pad + subR) * s, my - inset.t - (pad + subR) * s)
+                    >= (mainR + subR + 10) * s;
+  const maxK = Math.min(aw, ah) / (2 * mainR + 2 * pad);
+  let kk = maxK;
+  if (!fits(kk)) {               // 겹치면 겹치지 않는 최대 크기로 줄임 (iPad 등)
+    let lo = 0, hi = maxK;
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+    kk = lo;
+  }
+  const sub = (pad + subR) * kk;
+  const hx = inset.l + sub, sxx = W - inset.r - sub, hy = inset.t + sub;
+  centers.clear();
+  if (kk >= maxK * 0.8 && ah > aw * 1.15) {
+    // 세로 화면: 시/초 다이얼을 분 다이얼 바로 위 좌우에 붙이고, 세 다이얼 묶음을 화면 세로 가운데에 배치
+    k = kk;
+    const dx = mx - hx;
+    const need = (mainR + subR + 10) * kk;                    // 겹치지 않는 최소 중심 거리
+    const dy = Math.sqrt(Math.max(0, need * need - dx * dx));
+    const top = -dy - subR * kk, bottom = mainR * kk;        // 분 다이얼 중심 기준 묶음 위/아래
+    const cy = inset.t + ah / 2 - (top + bottom) / 2;        // 묶음 가운데 = 화면 가운데
+    centers.set(dialMin, [mx, cy]); centers.set(dialHour, [hx, cy - dy]); centers.set(dialSec, [sxx, cy - dy]);
+  } else if (kk >= maxK * 0.8) {
+    // 가로 화면: 분 다이얼은 가운데, 시/초 다이얼은 좌우 위 모서리
+    k = kk;
+    centers.set(dialMin, [mx, my]); centers.set(dialHour, [hx, hy]); centers.set(dialSec, [sxx, hy]);
+  } else {
+    k = Math.min(aw / BASE_W, (ah - 30) / BASE_H) * 0.98;
+    const ox = inset.l + (aw - BASE_W * k) / 2, oy = inset.t + (ah - BASE_H * k) / 2 - 10 * k;
+    for (const d of DIALS) centers.set(d, [ox + d.bx * k, oy + d.by * k]);
+  }
+  draw();
+}
+
+function clockText() {
+  const n = new Date();
+  const p2 = v => String(v).padStart(2, "0");
+  let h12 = n.getHours() % 12; if (h12 === 0) h12 = 12;
+  return {
+    date: `${n.getFullYear()}.${p2(n.getMonth() + 1)}.${p2(n.getDate())} (${"일월화수목금토"[n.getDay()]})`,
+    hm: `${p2(h12)}:${p2(n.getMinutes())}`, ampm: n.getHours() < 12 ? "AM" : "PM",
+    colon: n.getSeconds() % 2 === 0, n,
+  };
+}
+
+function text(s, x, y, size, color, bold = false, align = "center") {
+  ctx.font = `${bold ? "700" : "400"} ${size}px ${FONT}`;
+  ctx.fillStyle = rgb(color);
+  ctx.textAlign = align;
+  ctx.textBaseline = "middle";
+  ctx.fillText(s, x, y);
+}
+
+/* 'HH:MM' + 2/3 크기의 'AM/PM' 을 (x, y) 가운데에. colon=false 면 ':' 숨김 */
+function drawTime(hm, ampm, x, y, size, color, colon) {
+  const big = `700 ${size}px ${FONT}`, small = `700 ${size * 2 / 3}px ${FONT}`;
+  ctx.fillStyle = rgb(color);
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  ctx.font = big;
+  const w1 = ctx.measureText(hm).width;
+  const digitH = ctx.measureText("0").actualBoundingBoxAscent || size * 0.7;
+  const [hh, mm] = hm.split(":");
+  const whh = ctx.measureText(hh).width, whc = ctx.measureText(hh + ":").width;
+  ctx.font = small;
+  const w2 = ctx.measureText(ampm).width;
+  const gap = size * 0.18, left = x - (w1 + gap + w2) / 2, base = y + digitH / 2;
+  ctx.font = big;
+  ctx.fillText(hh, left, base);
+  if (colon) ctx.fillText(":", left + whh, base);
+  ctx.fillText(mm, left + whc, base);
+  ctx.font = small;
+  ctx.fillText(ampm, left + w1 + gap, base);
+}
+
+const polarX = (d, v, r) => sx(d) - r * Math.sin(v * 2 * Math.PI / d.steps);
+const polarY = (d, v, r) => sy(d) - r * Math.cos(v * 2 * Math.PI / d.steps);
+
+function drawDialFace(d) {
+  const sc = d.scale, ts = sc >= 1 ? 1 : sc * 1.35;
+  const rIn = (R_SECTOR * sc + 3 * ts) * k;
+  ctx.strokeStyle = rgb(theme.text);
+  ctx.lineCap = "butt";
+  for (const [v, major] of d.ticks) {
+    ctx.lineWidth = Math.max(1, (major ? 3 : 1.6) * ts * k);
+    const r2 = (R_SECTOR * sc + (major ? 19 : 11) * ts) * k;
+    ctx.beginPath();
+    ctx.moveTo(polarX(d, v, rIn), polarY(d, v, rIn));
+    ctx.lineTo(polarX(d, v, r2), polarY(d, v, r2));
+    ctx.stroke();
+  }
+  const rn = R_NUM * sc * k;
+  for (const [v, label] of d.labels) text(label, polarX(d, v, rn), polarY(d, v, rn), d.font * k, theme.text);
+}
+
+function drawSectorHand(d, value, pulse) {
+  const { face, remain } = theme;
+  const sc = d.scale, cx = sx(d), cy = sy(d), r = R_SECTOR * sc * k;
+  const ang = value * 2 * Math.PI / d.steps;
+  if (pulse != null || value >= d.steps) {
+    ctx.fillStyle = rgb(pulse != null ? mix(face, remain, pulse) : remain);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  } else if (value > 0) {
+    ctx.fillStyle = rgb(remain);
+    ctx.beginPath(); ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 - ang, true);   // 반시계 방향
+    ctx.closePath(); ctx.fill();
+  }
+  // 바늘
+  const ux = -Math.sin(ang), uy = -Math.cos(ang), nx = -uy, ny = ux;
+  const len = (R_SECTOR - 2) * sc * k, so = Math.max(sc, 0.5), w = 4.5 * so * k;
+  const hand = (ox, oy) => {
+    ctx.beginPath();
+    ctx.moveTo(cx + nx * w + ox, cy + ny * w + oy);
+    ctx.lineTo(cx + ux * len + nx * w * 0.7 + ox, cy + uy * len + ny * w * 0.7 + oy);
+    ctx.lineTo(cx + ux * len - nx * w * 0.7 + ox, cy + uy * len - ny * w * 0.7 + oy);
+    ctx.lineTo(cx - nx * w + ox, cy - ny * w + oy);
+    ctx.closePath();
+  };
+  hand(2 * so * k, 3 * so * k);
+  ctx.fillStyle = rgb(shade(value === 0 && pulse == null ? face : remain, 0.6));
+  ctx.fill();
+  hand(0, 0);
+  ctx.fillStyle = "rgb(250,250,250)"; ctx.fill();
+  ctx.strokeStyle = "rgb(170,172,176)"; ctx.lineWidth = k; ctx.stroke();
+}
+
+function drawKnob(cx, cy, rk, off) {
+  const { face, text: tc } = theme;
+  const gx = cx + off * k, gy = cy + off * 1.3 * k, gr = rk + 9 * k;
+  const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
+  g.addColorStop(0, "rgba(0,0,0,0.27)");
+  g.addColorStop(Math.max(0, (rk - 4 * k) / gr), "rgba(0,0,0,0.27)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = rgb(shade(face, 0.9)); ctx.beginPath(); ctx.arc(cx, cy, rk, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = rgb(mix(face, tc, 0.25)); ctx.lineWidth = k; ctx.stroke();
+  ctx.fillStyle = rgb(face); ctx.beginPath(); ctx.arc(cx, cy - k, rk * 0.9, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawTimer() {
+  let pulse = null;
+  if (alarmStart >= 0) {
+    const t = (performance.now() - alarmStart) / 1000;
+    pulse = 0.5 + 0.5 * Math.cos(t * Math.PI * 2 / 1.2);       // 1.2초 주기
+  }
+  DIALS.forEach(drawDialFace);
+  drawSectorHand(dialHour, hours, null);
+  drawSectorHand(dialSec, seconds(), null);
+  drawSectorHand(dialMin, minutes, pulse);
+  drawKnob(sx(dialMin), sy(dialMin), R_KNOB * k, 4);
+  drawKnob(sx(dialHour), sy(dialHour), R_KNOB_SUB * k, 2);
+  drawKnob(sx(dialSec), sy(dialSec), R_KNOB_SUB * k, 2);
+  text(String(hours), sx(dialHour), sy(dialHour), 15 * k, theme.text, true);
+  text(String(seconds()), sx(dialSec), sy(dialSec), 15 * k, theme.text, true);
+  const ct = clockText();
+  lastClock = ct.date + ct.hm + ct.ampm + ct.colon;
+  const cx = sx(dialMin), cy = sy(dialMin);
+  text(ct.date, cx, cy - 11 * k, 13 * k, mix(theme.text, theme.face, 0.2), true);   // 날짜는 굵게
+  drawTime(ct.hm, ct.ampm, cx, cy + 12 * k, 19 * k, theme.text, ct.colon);
+}
+
+// ---- 시계 모드
+function drawClock() {
+  const ct = clockText(), n = ct.n;
+  lastClock = ct.date + ct.hm + ct.ampm + ct.colon;
+  const aw = W - inset.l - inset.r, ah = H - inset.t - inset.b, mx = inset.l + aw / 2, top0 = inset.t;
+  // 위쪽(36%): 날짜 + 큰 시각, 아래쪽(64%): 달력  (달력 공간을 넓혀 글자를 크게)
+  const topFrac = 0.36;
+  const timeSize = Math.min(aw * 0.85 / 4.6, ah * topFrac * 0.5);
+  const y = n.getFullYear(), mo = n.getMonth() + 1, d = n.getDate(), wd = n.getDay();
+  const dcol = (wd === 0 || isHoliday(y, mo, d)) ? theme.sun : wd === 6 ? theme.sat : theme.text;
+  const timeY = top0 + ah * topFrac * 0.6;
+  text(ct.date, mx, timeY - timeSize * 0.85, timeSize * 0.27, dcol);
+  drawTime(ct.hm, ct.ampm, mx, timeY, timeSize, theme.text, ct.colon);
+
+  const prev = new Date(y, mo - 2, 1), next = new Date(y, mo, 1);
+  const areaTop = top0 + ah * topFrac, areaH = ah * (1 - topFrac) - Math.max(30 * k, 52), rowF = 0.92, rows = 8;
+  if (ah > aw * 1.25) {          // 세로 화면: 위에 이번달, 아래에 지난달·다음달
+    const b = Math.min(aw * 0.97 / (14.4 * 2 / 3), areaH * 0.97 / (rows * rowF * (1 + 2 / 3) + 0.5));
+    const s = b * 2 / 3, gap = b * 0.5, total = rows * rowF * b + gap + rows * rowF * s;
+    const top = areaTop + (areaH - total) / 2;
+    drawMonth(y, mo, mx - 3.5 * b, top, b, d);
+    const sTop = top + rows * rowF * b + gap, sGap = s * 0.4, x0 = mx - (14 * s + sGap) / 2;
+    drawMonth(prev.getFullYear(), prev.getMonth() + 1, x0, sTop, s, -1);
+    drawMonth(next.getFullYear(), next.getMonth() + 1, x0 + 7 * s + sGap, sTop, s, -1);
+  } else {                       // 가로 화면: 지난달 | 이번달 | 다음달
+    const b = Math.min(aw * 0.97 / (7 + 14 * 2 / 3 + 0.8), areaH * 0.97 / (rows * rowF));
+    const s = b * 2 / 3, gap = b * 0.4, total = 7 * b + 14 * s + 2 * gap;
+    const x0 = mx - total / 2, midY = areaTop + areaH / 2;
+    drawMonth(prev.getFullYear(), prev.getMonth() + 1, x0, midY - rows * rowF * s / 2, s, -1);
+    drawMonth(y, mo, x0 + 7 * s + gap, midY - rows * rowF * b / 2, b, d);
+    drawMonth(next.getFullYear(), next.getMonth() + 1, x0 + 7 * s + gap + 7 * b + gap, midY - rows * rowF * s / 2, s, -1);
+  }
+}
+
+function drawMonth(year, month, x, top, cell, today) {
+  const tc = theme.text, face = theme.face, rowH = cell * 0.92;
+  // 글자 크기: 칸 대비 비율을 키움 (제목 0.72, 요일 0.58, 날짜 0.7)
+  text(`${year}년 ${month}월`, x + cell * 3.5, top + rowH * 0.5, cell * 0.72, tc, true);
+  for (let i = 0; i < 7; i++) {
+    const col = i === 0 ? theme.sun : i === 6 ? theme.sat : mix(tc, face, 0.3);
+    text("일월화수목금토"[i], x + cell * (i + 0.5), top + rowH * 1.5, cell * 0.58, col);
+  }
+  ctx.strokeStyle = rgb(mix(tc, face, 0.7)); ctx.lineWidth = Math.max(1, cell * 0.03);
+  ctx.beginPath(); ctx.moveTo(x + cell * 0.15, top + rowH * 2.05); ctx.lineTo(x + cell * 6.85, top + rowH * 2.05); ctx.stroke();
+  const startCol = new Date(year, month - 1, 1).getDay();
+  const days = new Date(year, month, 0).getDate();
+  for (let day = 1; day <= days; day++) {
+    const idx = startCol + day - 1, c = idx % 7, r = Math.floor(idx / 7);
+    const px = x + cell * (c + 0.5), py = top + rowH * (r + 2.6);
+    const col = (c === 0 || isHoliday(year, month, day)) ? theme.sun : c === 6 ? theme.sat : tc;
+    if (day === today) {
+      ctx.strokeStyle = rgb(tc); ctx.lineWidth = Math.max(1, cell * 0.07);
+      ctx.beginPath(); ctx.arc(px, py, cell * 0.48, 0, Math.PI * 2); ctx.stroke();
+    }
+    text(String(day), px, py, cell * 0.7, col, day === today);
+  }
+}
+
+// ---- 오른쪽 아래 "HO TIMER"
+function drawBrand() {
+  // iOS 홈 바(아래쪽 제스처 영역)에서 떨어지도록 조금 위에 그리고, 누르는 영역을 넉넉하게(44pt 이상)
+  const bs = Math.max(15 * k, 13), right = W - inset.r - Math.max(20 * k, 18);
+  const base = H - inset.b - Math.max(18 * k, 30);
+  ctx.textBaseline = "alphabetic"; ctx.textAlign = "right";
+  ctx.font = `700 ${bs}px ${FONT}`; ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.2));
+  ctx.fillText("TIMER", right, base);
+  const wb = ctx.measureText("TIMER").width;
+  ctx.font = `400 ${bs}px ${FONT}`; ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.45));
+  ctx.fillText("HO", right - wb - 5 * k, base);
+  const wl = ctx.measureText("HO").width, pad = Math.max(16 * k, 18);
+  brandBox = [right - wb - 5 * k - wl - pad, base - bs - pad, right + pad, base + pad];
+}
+
+function draw() {
+  if (!W) return;
+  document.body.style.background = rgb(theme.face);
+  ctx.fillStyle = rgb(theme.face);
+  ctx.fillRect(0, 0, W, H);
+  if (clockMode) drawClock(); else drawTimer();
+  drawBrand();
+}
+
+// ================================================================ 터치 / 마우스
+const dist = (x, y, d) => Math.hypot(x - sx(d), y - sy(d));
+const inMinDial = (x, y) => dist(x, y, dialMin) <= (R_SECTOR + 19 + 24) * k;
+const inHourDial = (x, y) => dist(x, y, dialHour) <= (R_NUM * SUB_SCALE + 18) * k;
+const inKnob = (x, y) => dist(x, y, dialMin) <= R_KNOB * k;
+const inBrand = (x, y) => x >= brandBox[0] && x <= brandBox[2] && y >= brandBox[1] && y <= brandBox[3];
+function ccwDeg(x, y, d) {
+  let a = -Math.atan2(x - sx(d), -(y - sy(d))) * 180 / Math.PI % 360;
+  return a < 0 ? a + 360 : a;
+}
+const angleMinutes = (x, y) => Math.round(ccwDeg(x, y, dialMin) / 6) % 60;   // 1분 단위
+const angleHours = (x, y) => Math.round(ccwDeg(x, y, dialHour) / 90) % 4;    // 1시간 단위
+
+function dragTo(x, y) {
+  let m = angleMinutes(x, y);
+  const prev = minutes;
+  if (m === 0 && prev > 30) m = MAX_MIN;                        // 0/60 경계 처리
+  else if (Math.abs(m - prev) > 30) m = prev <= 30 ? 0 : MAX_MIN;
+  setValues(hours, m);
+}
+function beginDrag(d) {          // 카운트다운을 멈추고 현재 남은 시간을 다이얼 값으로
+  if (endAt !== 0) setRemaining(remainingSec());
+  dragging = d;
+  endAt = 0;
+}
+
+canvas.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  requestWakeLock();
+  const x = e.clientX, y = e.clientY;
+  pressKnob = false;
+  if (stopAlarm()) return draw();                // 알람 중이면 탭은 해제만
+  if (inBrand(x, y)) {                           // 배색 변경
+    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
+    save(); return draw();
+  }
+  if (clockMode) { clockMode = false; return draw(); }
+  if (inHourDial(x, y)) {                        // 시 다이얼: 1시간 단위
+    canvas.setPointerCapture(e.pointerId);
+    beginDrag(dialHour); setValues(angleHours(x, y), minutes); return draw();
+  }
+  if (!inMinDial(x, y)) return;
+  canvas.setPointerCapture(e.pointerId);
+  if (inKnob(x, y)) { pressKnob = true; pressX = x; pressY = y; return; }   // 떼면 시계 모드
+  beginDrag(dialMin);
+  let m = angleMinutes(x, y);                    // 탭한 위치로 바로 이동
+  if (m === 0 && minutes > 30) m = MAX_MIN;
+  setValues(hours, m);
+  draw();
+});
+canvas.addEventListener("pointermove", e => {
+  const x = e.clientX, y = e.clientY;
+  if (pressKnob) {
+    if (Math.hypot(x - pressX, y - pressY) > 12 * k && !inKnob(x, y)) { pressKnob = false; beginDrag(dialMin); }
+    else return;
+  }
+  if (dragging === dialHour && dist(x, y, dialHour) > R_KNOB_SUB * 0.5 * k) { setValues(angleHours(x, y), minutes); draw(); }
+  else if (dragging === dialMin && dist(x, y, dialMin) > R_KNOB * 0.5 * k) { dragTo(x, y); draw(); }
+});
+function endPointer(e, cancelled) {
+  if (pressKnob) {
+    pressKnob = false;
+    if (!cancelled) { clockMode = true; draw(); }
+  } else if (dragging) {
+    dragging = null;
+    start();                                     // 놓으면 카운트다운 시작
+    draw();
+  }
+}
+canvas.addEventListener("pointerup", e => endPointer(e, false));
+canvas.addEventListener("pointercancel", e => endPointer(e, true));
+
+window.addEventListener("keydown", e => {
+  const delta = { ArrowUp: 10, ArrowDown: -10, ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (delta !== undefined) { e.preventDefault(); adjust(delta); }
+});
+
+// ================================================================ 화면 꺼짐 방지 (지원 브라우저)
+let wakeLock = null;
+async function requestWakeLock() {
+  try { if ("wakeLock" in navigator && !wakeLock) {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+  } } catch (e) { }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { requestWakeLock(); tick(); draw(); }
+});
+
+// ================================================================ 루프
+let lastKey = "";
+function loop() {
+  tick();
+  const ct = clockText();
+  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}`;
+  if ((alarmStart >= 0 && !clockMode) || key !== lastKey) {          // 깜빡임 중이거나 바뀐 것이 있을 때만
+    lastKey = key;
+    draw();
+  }
+  requestAnimationFrame(loop);
+}
+
+loadState();
+document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
+window.addEventListener("resize", layout);
+window.addEventListener("orientationchange", () => setTimeout(layout, 300));
+layout();
+tick();
+requestAnimationFrame(loop);
+requestWakeLock();
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
