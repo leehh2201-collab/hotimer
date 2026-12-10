@@ -198,7 +198,9 @@ function readInsets() {
    화면이 정사각형에 가까워 겹치면 540 x 716 세로 배치 사용. */
 function layout() {
   const dpr = window.devicePixelRatio || 1;
-  W = window.innerWidth; H = window.innerHeight;
+  // 실제 화면에 표시되는 canvas 크기 기준 (iPhone 홈 화면 앱에서 innerHeight 와 다를 수 있음)
+  const rect = canvas.getBoundingClientRect();
+  W = rect.width || window.innerWidth; H = rect.height || window.innerHeight;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   readInsets();
@@ -453,7 +455,13 @@ const dist = (x, y, d) => Math.hypot(x - sx(d), y - sy(d));
 const inMinDial = (x, y) => dist(x, y, dialMin) <= (R_SECTOR + 19 + 24) * k;
 const inHourDial = (x, y) => dist(x, y, dialHour) <= (R_NUM * SUB_SCALE + 18) * k;
 const inKnob = (x, y) => dist(x, y, dialMin) <= R_KNOB * k;
-const inBrand = (x, y) => x >= brandBox[0] && x <= brandBox[2] && y >= brandBox[1] && y <= brandBox[3];
+// HO TIMER 글자 왼쪽 위 ~ 화면 오른쪽 아래 모서리까지 전부 누름 영역
+const inBrand = (x, y) => x >= brandBox[0] && y >= brandBox[1];
+// 터치 좌표를 canvas 기준 좌표로 변환
+function pos(e) {
+  const r = canvas.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
 function ccwDeg(x, y, d) {
   let a = -Math.atan2(x - sx(d), -(y - sy(d))) * 180 / Math.PI % 360;
   return a < 0 ? a + 360 : a;
@@ -477,7 +485,7 @@ function beginDrag(d) {          // 카운트다운을 멈추고 현재 남은 �
 canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
   requestWakeLock();
-  const x = e.clientX, y = e.clientY;
+  const [x, y] = pos(e);
   pressKnob = false;
   if (stopAlarm()) return draw();                // 알람 중이면 탭은 해제만
   if (inBrand(x, y)) {                           // 배색 변경
@@ -500,7 +508,7 @@ canvas.addEventListener("pointerdown", e => {
   draw();
 });
 canvas.addEventListener("pointermove", e => {
-  const x = e.clientX, y = e.clientY;
+  const [x, y] = pos(e);
   if (pressKnob) {
     if (Math.hypot(x - pressX, y - pressY) > 12 * k && !inKnob(x, y)) { pressKnob = false; beginDrag(dialMin); }
     else return;
