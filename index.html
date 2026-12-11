@@ -193,8 +193,12 @@ function stopAlarm() {
 }
 
 // ================================================================ 알람 소리 (기본 알람: 삐삐삐삐 - 반복)
-// iPhone 은 사용자가 화면을 한 번 터치해야 소리를 낼 수 있어서, 터치할 때마다 오디오를 준비해 둠
+// iPhone 은 사용자가 화면을 터치해야 소리를 낼 수 있어서, 터치할 때마다 오디오를 준비해 둠
+// ※ iPhone(WebKit)은 손가락을 '뗄 때'(touchend/pointerup/click)만 사용자 동작으로 인정 → 뗄 때도 준비
 let audioCtx = null, soundTimer = 0, soundStop = 0;
+for (const ev of ["touchend", "pointerup", "click", "keydown"]) {
+  document.addEventListener(ev, () => unlockAudio(), { capture: true, passive: true });
+}
 function unlockAudio() {
   try {
     if (!audioCtx) {
