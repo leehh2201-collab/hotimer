@@ -34,6 +34,8 @@
  *  - 놓으면 카운트다운 시작, 1초마다 감소, 0이면 멈춤 + 깜빡임 (탭하면 해제)
  *  - 분 다이얼 가운데 동그란 부분 탭 → 시계 모드 (큰 시각 + 지난달/이번달/다음달 달력)
  *  - 오른쪽 아래 HO TIMER 탭 → 배색 변경 (White → Black → Olive)
+ *  - 0이 되면 알람 소리 (앱이 화면에 떠 있을 때만, 최대 60초 / 탭하면 멈춤)
+ *  - 왼쪽 아래 종 + 스위치: 오른쪽으로 밀면 알람 소리 켜짐, 왼쪽으로 밀면 꺼짐 (탭해도 전환)
  *  - 키보드: ↑ +10분, ↓ -10분, → +1분, ← -1분
  */
 
@@ -112,6 +114,8 @@ const DIALS = [dialMin, dialHour, dialSec];
 const STORE = "ho_timer_state";
 let theme = THEMES[0], hours = 0, minutes = 0, endAt = 0, alarmStart = -1;
 let dragging = null, clockMode = false, pressKnob = false, pressX = 0, pressY = 0, lastClock = "";
+let soundOn = true, togglePos = 1, togglePress = false, toggleMoved = false, togglePos0 = 0;   // 알람 소리 스위치
+const TOGGLE_W = 36, TOGGLE_H = 18, TOGGLE_ON = [52, 199, 89];
 
 function loadState() {
   try {
@@ -119,11 +123,12 @@ function loadState() {
     theme = THEMES.find(t => t.name === s.theme) || THEMES[0];
     hours = s.hours || 0; minutes = s.minutes || 0; endAt = s.endAt || 0;
     alarmStart = s.alarm ? performance.now() : -1;
+    soundOn = s.sound !== false; togglePos = soundOn ? 1 : 0;
   } catch (e) { /* 저장소 사용 불가 - 기본값 */ }
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ theme: theme.name, hours, minutes, endAt, alarm: alarmStart >= 0 }));
+    localStorage.setItem(STORE, JSON.stringify({ theme: theme.name, hours, minutes, endAt, alarm: alarmStart >= 0, sound: soundOn }));
   } catch (e) { }
 }
 const seconds = () => Math.round(minutes * 60) % 60;
@@ -171,12 +176,62 @@ function startAlarm() {
   clockMode = false;
   save();
   if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
+  if (soundOn) startSound();
 }
 function stopAlarm() {
+  stopSound();
   if (alarmStart < 0) return false;
   alarmStart = -1;
   save();
   return true;
+}
+
+// ================================================================ 알람 소리 (기본 알람: 삐삐삐삐 - 반복)
+// iPhone 은 사용자가 화면을 한 번 터치해야 소리를 낼 수 있어서, 터치할 때마다 오디오를 준비해 둠
+let audioCtx = null, soundTimer = 0, soundStop = 0;
+function unlockAudio() {
+  try {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state !== "running") audioCtx.resume();
+    const src = audioCtx.createBufferSource();             // 무음 재생으로 잠금 해제
+    src.buffer = audioCtx.createBuffer(1, 1, 22050);
+    src.connect(audioCtx.destination); src.start(0);
+  } catch (e) { }
+}
+function beepCycle() {                    // 짧은 삐 4번 (0.8초) + 쉼 → 1.4초마다 반복
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + 0.03;
+  for (let i = 0; i < 4; i++) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), s0 = t0 + i * 0.2;
+    o.type = "square"; o.frequency.value = 1000;
+    g.gain.setValueAtTime(0, s0);
+    g.gain.linearRampToValueAtTime(0.2, s0 + 0.005);
+    g.gain.setValueAtTime(0.2, s0 + 0.1);
+    g.gain.linearRampToValueAtTime(0, s0 + 0.11);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(s0); o.stop(s0 + 0.12);
+  }
+}
+function startSound() {
+  stopSound();
+  unlockAudio();
+  if (!audioCtx) return;
+  beepCycle();
+  soundTimer = setInterval(beepCycle, 1400);
+  soundStop = setTimeout(stopSound, 60000);          // 최대 60초
+}
+function stopSound() {
+  clearInterval(soundTimer); clearTimeout(soundStop);
+  soundTimer = soundStop = 0;
+}
+function setSoundOn(on) {
+  soundOn = on; togglePos = on ? 1 : 0;
+  if (!on) stopSound();
+  save(); draw();
 }
 
 // ================================================================ 화면
@@ -186,7 +241,7 @@ const FONT = '-apple-system, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothi
 let W = 0, H = 0, k = 1, inset = { t: 0, r: 0, b: 0, l: 0 };
 const centers = new Map();
 const sx = d => centers.get(d)[0], sy = d => centers.get(d)[1];
-let brandBox = [0, 0, 0, 0];
+let brandBox = [0, 0, 0, 0], toggleBox = [0, 0, 0, 0], toggleUnit = 1;
 
 function readInsets() {
   const cs = getComputedStyle(document.getElementById("safe"));
@@ -441,6 +496,49 @@ function drawBrand() {
   brandBox = [right - wb - 5 * k - wl - pad, base - bs - pad, right + pad, base + pad];
 }
 
+// ---- 왼쪽 아래 알람 스위치 (종 그림 + 슬라이드 스위치) - HO TIMER 글자와 같은 높이
+function drawAlarmToggle() {
+  const { face, text: tc } = theme;
+  const u = Math.max(15 * k, 13) / 15;                     // HO TIMER 글자 크기 기준 배율
+  toggleUnit = u;
+  const base = H - inset.b - Math.max(18 * k, 30);
+  const by = base - 5.5 * u, bx = inset.l + Math.max(20 * k, 18) + 8 * u;
+  const on = togglePos >= 0.5, col = rgb(mix(tc, face, on ? 0.2 : 0.45));
+  const X = v => bx + v * u, Y = v => by + v * u;
+  // 종
+  ctx.fillStyle = col;
+  ctx.beginPath(); ctx.arc(X(0), Y(-7.6), 1.4 * u, 0, Math.PI * 2); ctx.fill();        // 위 꼭지
+  ctx.beginPath(); ctx.ellipse(X(0), Y(-2), 5 * u, 5 * u, 0, Math.PI, 0); ctx.fill();  // 둥근 윗부분
+  ctx.beginPath(); ctx.moveTo(X(-5), Y(-2.1)); ctx.lineTo(X(5), Y(-2.1));
+  ctx.lineTo(X(6.6), Y(4)); ctx.lineTo(X(-6.6), Y(4)); ctx.closePath(); ctx.fill();    // 몸통
+  roundRect(X(-8), Y(3.5), 16 * u, 2.1 * u, 1 * u); ctx.fill();                       // 테두리
+  ctx.beginPath(); ctx.arc(X(0), Y(4.6), 2.2 * u, 0, Math.PI); ctx.fill();            // 추
+  if (!on) {                                                                           // 꺼짐: / 표시
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = rgb(face); ctx.lineWidth = 4.5 * u;
+    ctx.beginPath(); ctx.moveTo(X(-8.5), Y(9)); ctx.lineTo(X(8.5), Y(-9.5)); ctx.stroke();
+    ctx.strokeStyle = col; ctx.lineWidth = 1.8 * u;
+    ctx.beginPath(); ctx.moveTo(X(-8.5), Y(9)); ctx.lineTo(X(8.5), Y(-9.5)); ctx.stroke();
+  }
+  // 스위치
+  const tx = bx + 16 * u, tw = TOGGLE_W * u, th = TOGGLE_H * u, r = th / 2;
+  const offCol = mix(tc, face, 0.7);
+  ctx.fillStyle = rgb(mix(offCol, TOGGLE_ON, togglePos));
+  roundRect(tx, by - r, tw, th, r); ctx.fill();
+  const kx = tx + r + togglePos * (tw - th), kr = r - 2 * u;
+  ctx.fillStyle = rgb(shade(offCol, 0.75));
+  ctx.beginPath(); ctx.arc(kx + 0.5 * u, by + u, kr, 0, Math.PI * 2); ctx.fill();      // 손잡이 그림자
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(kx, by, kr, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = "rgb(200,200,200)"; ctx.lineWidth = 0.6 * u; ctx.stroke();
+  const pad = Math.max(16 * k, 18);                        // 손가락 터치 여유
+  toggleBox = [bx - 9 * u - pad, by - r - pad, tx + tw + pad, by + r + pad];
+}
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
 function draw() {
   if (!W) return;
   document.body.style.background = rgb(theme.face);
@@ -448,6 +546,7 @@ function draw() {
   ctx.fillRect(0, 0, W, H);
   if (clockMode) drawClock(); else drawTimer();
   drawBrand();
+  drawAlarmToggle();
 }
 
 // ================================================================ 터치 / 마우스
@@ -457,6 +556,7 @@ const inHourDial = (x, y) => dist(x, y, dialHour) <= (R_NUM * SUB_SCALE + 18) * 
 const inKnob = (x, y) => dist(x, y, dialMin) <= R_KNOB * k;
 // HO TIMER 글자 왼쪽 위 ~ 화면 오른쪽 아래 모서리까지 전부 누름 영역
 const inBrand = (x, y) => x >= brandBox[0] && y >= brandBox[1];
+const inToggle = (x, y) => x >= toggleBox[0] && x <= toggleBox[2] && y >= toggleBox[1] && y <= toggleBox[3];
 // 터치 좌표를 canvas 기준 좌표로 변환
 function pos(e) {
   const r = canvas.getBoundingClientRect();
@@ -485,9 +585,15 @@ function beginDrag(d) {          // 카운트다운을 멈추고 현재 남은 �
 canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
   requestWakeLock();
+  unlockAudio();
   const [x, y] = pos(e);
-  pressKnob = false;
+  pressKnob = false; togglePress = false;
   if (stopAlarm()) return draw();                // 알람 중이면 탭은 해제만
+  if (inToggle(x, y)) {                          // 알람 스위치: 밀거나 탭
+    canvas.setPointerCapture(e.pointerId);
+    togglePress = true; toggleMoved = false; togglePos0 = togglePos; pressX = x;
+    return;
+  }
   if (inBrand(x, y)) {                           // 배색 변경
     theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
     document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
@@ -509,6 +615,15 @@ canvas.addEventListener("pointerdown", e => {
 });
 canvas.addEventListener("pointermove", e => {
   const [x, y] = pos(e);
+  if (togglePress) {
+    const dx = x - pressX;
+    if (Math.abs(dx) > 6) toggleMoved = true;
+    if (toggleMoved) {
+      togglePos = Math.max(0, Math.min(1, togglePos0 + dx / ((TOGGLE_W - TOGGLE_H) * toggleUnit)));
+      draw();
+    }
+    return;
+  }
   if (pressKnob) {
     if (Math.hypot(x - pressX, y - pressY) > 12 * k && !inKnob(x, y)) { pressKnob = false; beginDrag(dialMin); }
     else return;
@@ -517,7 +632,12 @@ canvas.addEventListener("pointermove", e => {
   else if (dragging === dialMin && dist(x, y, dialMin) > R_KNOB * 0.5 * k) { dragTo(x, y); draw(); }
 });
 function endPointer(e, cancelled) {
-  if (pressKnob) {
+  if (togglePress) {
+    togglePress = false;
+    if (cancelled) setSoundOn(soundOn);
+    else if (toggleMoved) setSoundOn(togglePos >= 0.5);     // 오른쪽 = 켜짐, 왼쪽 = 꺼짐
+    else setSoundOn(!soundOn);                               // 탭: 전환
+  } else if (pressKnob) {
     pressKnob = false;
     if (!cancelled) { clockMode = true; draw(); }
   } else if (dragging) {
@@ -531,6 +651,7 @@ canvas.addEventListener("pointercancel", e => endPointer(e, true));
 
 window.addEventListener("keydown", e => {
   const delta = { ArrowUp: 10, ArrowDown: -10, ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  unlockAudio();
   if (delta !== undefined) { e.preventDefault(); adjust(delta); }
 });
 
@@ -551,7 +672,7 @@ let lastKey = "";
 function loop() {
   tick();
   const ct = clockText();
-  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}`;
+  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}|${togglePos}`;
   if ((alarmStart >= 0 && !clockMode) || key !== lastKey) {          // 깜빡임 중이거나 바뀐 것이 있을 때만
     lastKey = key;
     draw();
@@ -568,7 +689,9 @@ tick();
 requestAnimationFrame(loop);
 requestWakeLock();
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js").catch(() => {});
+  // updateViaCache: "none" → sw.js 자체도 항상 서버에서 확인 (홈 화면 앱 업데이트 지연 방지)
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then(reg => reg.update()).catch(() => {});
 }
 </script>
 </body>
