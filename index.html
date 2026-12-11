@@ -36,6 +36,7 @@
  *  - 오른쪽 아래 HO TIMER 탭 → 배색 변경 (White → Black → Olive)
  *  - 0이 되면 알람 소리 (앱이 화면에 떠 있을 때만, 최대 60초 / 탭하면 멈춤)
  *  - 왼쪽 아래 종 + 스위치: 오른쪽으로 밀면 알람 소리 켜짐, 왼쪽으로 밀면 꺼짐 (탭해도 전환)
+ *  - 그 아래 S 화면 + 스위치: 상시 화면 켜짐/꺼짐 (켜져 있으면 타이머 작동 중 화면이 꺼지지 않음)
  *  - 키보드: ↑ +10분, ↓ -10분, → +1분, ← -1분
  */
 
@@ -113,9 +114,11 @@ const DIALS = [dialMin, dialHour, dialSec];
 // ================================================================ 상태
 const STORE = "ho_timer_state";
 let theme = THEMES[0], hours = 0, minutes = 0, endAt = 0, alarmStart = -1;
+let wrapFree = false;   // 드래그 첫 움직임 전 (0/60 에서 양방향 가능)
 let dragging = null, clockMode = false, pressKnob = false, pressX = 0, pressY = 0, lastClock = "";
-let soundOn = true, togglePos = 1, togglePress = false, toggleMoved = false, togglePos0 = 0;   // 알람 소리 스위치
-const TOGGLE_W = 36, TOGGLE_H = 18, TOGGLE_ON = [52, 199, 89];
+// 왼쪽 아래 스위치 [0 = 알람 소리, 1 = 상시 화면]: 손잡이 위치 0(꺼짐) ~ 1(켜짐), togglePress = 누른 스위치(-1 = 없음)
+let soundOn = true, keepOn = true, togglePos = [1, 1], togglePress = -1, toggleMoved = false, togglePos0 = 0;
+const TOGGLE_W = 36, TOGGLE_H = 18, TOGGLE_GAP = 34, TOGGLE_ON = [52, 199, 89];
 
 function loadState() {
   try {
@@ -123,12 +126,13 @@ function loadState() {
     theme = THEMES.find(t => t.name === s.theme) || THEMES[0];
     hours = s.hours || 0; minutes = s.minutes || 0; endAt = s.endAt || 0;
     alarmStart = s.alarm ? performance.now() : -1;
-    soundOn = s.sound !== false; togglePos = soundOn ? 1 : 0;
+    soundOn = s.sound !== false; keepOn = s.keepOn !== false;
+    togglePos = [soundOn ? 1 : 0, keepOn ? 1 : 0];
   } catch (e) { /* 저장소 사용 불가 - 기본값 */ }
 }
 function save() {
   try {
-    localStorage.setItem(STORE, JSON.stringify({ theme: theme.name, hours, minutes, endAt, alarm: alarmStart >= 0, sound: soundOn }));
+    localStorage.setItem(STORE, JSON.stringify({ theme: theme.name, hours, minutes, endAt, alarm: alarmStart >= 0, sound: soundOn, keepOn }));
   } catch (e) { }
 }
 const seconds = () => Math.round(minutes * 60) % 60;
@@ -149,6 +153,7 @@ function start() {
   const t = totalSec();
   endAt = t > 0 ? Date.now() + t * 1000 : 0;
   save();
+  updateWakeLock();
 }
 function tick() {
   if (endAt !== 0 && !dragging) {
@@ -156,6 +161,7 @@ function tick() {
     if (rem <= 0) { endAt = 0; setValues(0, 0); startAlarm(); }
     else setRemaining(rem / 1000);           // 1초 단위로 감소
   }
+  updateWakeLock();
 }
 function adjust(delta) {                     // 방향키: 전체 남은 시간 증감
   if (dragging) return;
@@ -228,9 +234,10 @@ function stopSound() {
   clearInterval(soundTimer); clearTimeout(soundStop);
   soundTimer = soundStop = 0;
 }
-function setSoundOn(on) {
-  soundOn = on; togglePos = on ? 1 : 0;
-  if (!on) stopSound();
+function setToggle(which, on) {
+  togglePos[which] = on ? 1 : 0;
+  if (which === 0) { soundOn = on; if (!on) stopSound(); }
+  else { keepOn = on; updateWakeLock(); }
   save(); draw();
 }
 
@@ -241,7 +248,7 @@ const FONT = '-apple-system, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothi
 let W = 0, H = 0, k = 1, inset = { t: 0, r: 0, b: 0, l: 0 };
 const centers = new Map();
 const sx = d => centers.get(d)[0], sy = d => centers.get(d)[1];
-let brandBox = [0, 0, 0, 0], toggleBox = [0, 0, 0, 0], toggleUnit = 1;
+let brandBox = [0, 0, 0, 0], toggleBoxes = [[0, 0, 0, 0], [0, 0, 0, 0]], toggleUnit = 1;
 
 function readInsets() {
   const cs = getComputedStyle(document.getElementById("safe"));
@@ -496,23 +503,40 @@ function drawBrand() {
   brandBox = [right - wb - 5 * k - wl - pad, base - bs - pad, right + pad, base + pad];
 }
 
-// ---- 왼쪽 아래 알람 스위치 (종 그림 + 슬라이드 스위치) - HO TIMER 글자와 같은 높이
-function drawAlarmToggle() {
-  const { face, text: tc } = theme;
+// ---- 왼쪽 아래 스위치 2개: 위 = 알람 소리(종), 아래 = 상시 화면(S 화면) - 아래 줄은 HO TIMER 글자와 같은 높이
+function drawToggles() {
   const u = Math.max(15 * k, 13) / 15;                     // HO TIMER 글자 크기 기준 배율
   toggleUnit = u;
   const base = H - inset.b - Math.max(18 * k, 30);
-  const by = base - 5.5 * u, bx = inset.l + Math.max(20 * k, 18) + 8 * u;
-  const on = togglePos >= 0.5, col = rgb(mix(tc, face, on ? 0.2 : 0.45));
+  const by = base - 5.5 * u, gap = TOGGLE_GAP * u, r = TOGGLE_H * u / 2;
+  const pad = Math.max(16 * k, 18);                        // 손가락 터치 여유
+  drawToggleRow(0, by - gap, by - gap - r - pad, by - gap / 2);
+  drawToggleRow(1, by, by - gap / 2, by + r + pad);
+}
+function drawToggleRow(which, by, top, bottom) {
+  const { face, text: tc } = theme, u = toggleUnit, pos = togglePos[which];
+  const bx = inset.l + Math.max(20 * k, 18) + 8 * u;
+  const on = pos >= 0.5, col = rgb(mix(tc, face, on ? 0.2 : 0.45));
   const X = v => bx + v * u, Y = v => by + v * u;
-  // 종
   ctx.fillStyle = col;
-  ctx.beginPath(); ctx.arc(X(0), Y(-7.6), 1.4 * u, 0, Math.PI * 2); ctx.fill();        // 위 꼭지
-  ctx.beginPath(); ctx.ellipse(X(0), Y(-2), 5 * u, 5 * u, 0, Math.PI, 0); ctx.fill();  // 둥근 윗부분
-  ctx.beginPath(); ctx.moveTo(X(-5), Y(-2.1)); ctx.lineTo(X(5), Y(-2.1));
-  ctx.lineTo(X(6.6), Y(4)); ctx.lineTo(X(-6.6), Y(4)); ctx.closePath(); ctx.fill();    // 몸통
-  roundRect(X(-8), Y(3.5), 16 * u, 2.1 * u, 1 * u); ctx.fill();                       // 테두리
-  ctx.beginPath(); ctx.arc(X(0), Y(4.6), 2.2 * u, 0, Math.PI); ctx.fill();            // 추
+  if (which === 0) {
+    // 종
+    ctx.beginPath(); ctx.arc(X(0), Y(-7.6), 1.4 * u, 0, Math.PI * 2); ctx.fill();        // 위 꼭지
+    ctx.beginPath(); ctx.ellipse(X(0), Y(-2), 5 * u, 5 * u, 0, Math.PI, 0); ctx.fill();  // 둥근 윗부분
+    ctx.beginPath(); ctx.moveTo(X(-5), Y(-2.1)); ctx.lineTo(X(5), Y(-2.1));
+    ctx.lineTo(X(6.6), Y(4)); ctx.lineTo(X(-6.6), Y(4)); ctx.closePath(); ctx.fill();    // 몸통
+    roundRect(X(-8), Y(3.5), 16 * u, 2.1 * u, 1 * u); ctx.fill();                       // 테두리
+    ctx.beginPath(); ctx.arc(X(0), Y(4.6), 2.2 * u, 0, Math.PI); ctx.fill();            // 추
+  } else {
+    // 화면 + S
+    ctx.strokeStyle = col; ctx.lineWidth = 1.6 * u;
+    roundRect(X(-8), Y(-8), 16 * u, 12.5 * u, 1.8 * u); ctx.stroke();                   // 화면 테두리
+    ctx.fillRect(X(-0.9), Y(4.5), 1.8 * u, 2.5 * u);                                    // 받침 기둥
+    roundRect(X(-4.5), Y(6.6), 9 * u, 1.8 * u, 0.9 * u); ctx.fill();                    // 받침
+    ctx.font = `700 ${9.5 * u}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    const m = ctx.measureText("S"), asc = m.actualBoundingBoxAscent || 9.5 * u * 0.72;
+    ctx.fillText("S", X(0), Y(-1.75) + asc / 2);
+  }
   if (!on) {                                                                           // 꺼짐: / 표시
     ctx.lineCap = "butt";
     ctx.strokeStyle = rgb(face); ctx.lineWidth = 4.5 * u;
@@ -523,15 +547,15 @@ function drawAlarmToggle() {
   // 스위치
   const tx = bx + 16 * u, tw = TOGGLE_W * u, th = TOGGLE_H * u, r = th / 2;
   const offCol = mix(tc, face, 0.7);
-  ctx.fillStyle = rgb(mix(offCol, TOGGLE_ON, togglePos));
+  ctx.fillStyle = rgb(mix(offCol, TOGGLE_ON, pos));
   roundRect(tx, by - r, tw, th, r); ctx.fill();
-  const kx = tx + r + togglePos * (tw - th), kr = r - 2 * u;
+  const kx = tx + r + pos * (tw - th), kr = r - 2 * u;
   ctx.fillStyle = rgb(shade(offCol, 0.75));
   ctx.beginPath(); ctx.arc(kx + 0.5 * u, by + u, kr, 0, Math.PI * 2); ctx.fill();      // 손잡이 그림자
   ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(kx, by, kr, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = "rgb(200,200,200)"; ctx.lineWidth = 0.6 * u; ctx.stroke();
-  const pad = Math.max(16 * k, 18);                        // 손가락 터치 여유
-  toggleBox = [bx - 9 * u - pad, by - r - pad, tx + tw + pad, by + r + pad];
+  const pad = Math.max(16 * k, 18);
+  toggleBoxes[which] = [bx - 9 * u - pad, top, tx + tw + pad, bottom];
 }
 function roundRect(x, y, w, h, r) {
   ctx.beginPath();
@@ -546,7 +570,7 @@ function draw() {
   ctx.fillRect(0, 0, W, H);
   if (clockMode) drawClock(); else drawTimer();
   drawBrand();
-  drawAlarmToggle();
+  drawToggles();
 }
 
 // ================================================================ 터치 / 마우스
@@ -556,7 +580,7 @@ const inHourDial = (x, y) => dist(x, y, dialHour) <= (R_NUM * SUB_SCALE + 18) * 
 const inKnob = (x, y) => dist(x, y, dialMin) <= R_KNOB * k;
 // HO TIMER 글자 왼쪽 위 ~ 화면 오른쪽 아래 모서리까지 전부 누름 영역
 const inBrand = (x, y) => x >= brandBox[0] && y >= brandBox[1];
-const inToggle = (x, y) => x >= toggleBox[0] && x <= toggleBox[2] && y >= toggleBox[1] && y <= toggleBox[3];
+const toggleAt = (x, y) => toggleBoxes.findIndex(b => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]);
 // 터치 좌표를 canvas 기준 좌표로 변환
 function pos(e) {
   const r = canvas.getBoundingClientRect();
@@ -571,27 +595,32 @@ const angleHours = (x, y) => Math.round(ccwDeg(x, y, dialHour) / 90) % 4;    // 
 
 function dragTo(x, y) {
   let m = angleMinutes(x, y);
-  const prev = minutes;
-  if (m === 0 && prev > 30) m = MAX_MIN;                        // 0/60 경계 처리
+  const prev = minutes, near0 = prev < 1, near60 = prev > MAX_MIN - 1;
+  if (wrapFree && (near0 || near60)) {
+    // 드래그 시작이 0/60 이면 시계·반시계 어느 방향으로든 돌릴 수 있음
+    if (m === 0) m = near0 ? 0 : MAX_MIN;
+  } else if (m === 0 && prev > 30) m = MAX_MIN;                 // 0/60 경계 처리
   else if (Math.abs(m - prev) > 30) m = prev <= 30 ? 0 : MAX_MIN;
+  if (m > 0 && m < MAX_MIN) wrapFree = false;                   // 한 번 움직이기 시작하면 방향 고정
   setValues(hours, m);
 }
 function beginDrag(d) {          // 카운트다운을 멈추고 현재 남은 시간을 다이얼 값으로
   if (endAt !== 0) setRemaining(remainingSec());
   dragging = d;
+  wrapFree = true;
   endAt = 0;
 }
 
 canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
-  requestWakeLock();
   unlockAudio();
   const [x, y] = pos(e);
-  pressKnob = false; togglePress = false;
+  pressKnob = false; togglePress = -1;
   if (stopAlarm()) return draw();                // 알람 중이면 탭은 해제만
-  if (inToggle(x, y)) {                          // 알람 스위치: 밀거나 탭
+  const ti = toggleAt(x, y);
+  if (ti >= 0) {                                 // 알람 / 상시 화면 스위치: 밀거나 탭
     canvas.setPointerCapture(e.pointerId);
-    togglePress = true; toggleMoved = false; togglePos0 = togglePos; pressX = x;
+    togglePress = ti; toggleMoved = false; togglePos0 = togglePos[ti]; pressX = x;
     return;
   }
   if (inBrand(x, y)) {                           // 배색 변경
@@ -615,11 +644,11 @@ canvas.addEventListener("pointerdown", e => {
 });
 canvas.addEventListener("pointermove", e => {
   const [x, y] = pos(e);
-  if (togglePress) {
+  if (togglePress >= 0) {
     const dx = x - pressX;
     if (Math.abs(dx) > 6) toggleMoved = true;
     if (toggleMoved) {
-      togglePos = Math.max(0, Math.min(1, togglePos0 + dx / ((TOGGLE_W - TOGGLE_H) * toggleUnit)));
+      togglePos[togglePress] = Math.max(0, Math.min(1, togglePos0 + dx / ((TOGGLE_W - TOGGLE_H) * toggleUnit)));
       draw();
     }
     return;
@@ -632,11 +661,12 @@ canvas.addEventListener("pointermove", e => {
   else if (dragging === dialMin && dist(x, y, dialMin) > R_KNOB * 0.5 * k) { dragTo(x, y); draw(); }
 });
 function endPointer(e, cancelled) {
-  if (togglePress) {
-    togglePress = false;
-    if (cancelled) setSoundOn(soundOn);
-    else if (toggleMoved) setSoundOn(togglePos >= 0.5);     // 오른쪽 = 켜짐, 왼쪽 = 꺼짐
-    else setSoundOn(!soundOn);                               // 탭: 전환
+  if (togglePress >= 0) {
+    const ti = togglePress, cur = ti === 0 ? soundOn : keepOn;
+    togglePress = -1;
+    if (cancelled) setToggle(ti, cur);
+    else if (toggleMoved) setToggle(ti, togglePos[ti] >= 0.5);   // 오른쪽 = 켜짐, 왼쪽 = 꺼짐
+    else setToggle(ti, !cur);                                     // 탭: 전환
   } else if (pressKnob) {
     pressKnob = false;
     if (!cancelled) { clockMode = true; draw(); }
@@ -656,15 +686,27 @@ window.addEventListener("keydown", e => {
 });
 
 // ================================================================ 화면 꺼짐 방지 (지원 브라우저)
-let wakeLock = null;
-async function requestWakeLock() {
-  try { if ("wakeLock" in navigator && !wakeLock) {
-    wakeLock = await navigator.wakeLock.request("screen");
-    wakeLock.addEventListener("release", () => { wakeLock = null; });
-  } } catch (e) { }
+// 상시 화면: 스위치가 켜져 있고 타이머 작동 중(또는 알람 깜빡임 중)일 때만 화면 꺼짐 방지
+let wakeLock = null, wakeBusy = false;
+async function updateWakeLock() {
+  const want = keepOn && (endAt !== 0 || alarmStart >= 0) && document.visibilityState === "visible";
+  if (wakeBusy || !("wakeLock" in navigator) || want === !!wakeLock) return;
+  wakeBusy = true;
+  try {
+    if (want) {
+      const lock = await navigator.wakeLock.request("screen");
+      lock.addEventListener("release", () => { if (wakeLock === lock) wakeLock = null; });
+      wakeLock = lock;
+    } else {
+      const lock = wakeLock; wakeLock = null;
+      await lock.release();
+    }
+  } catch (e) { }
+  wakeBusy = false;
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") { requestWakeLock(); tick(); draw(); }
+  if (document.visibilityState === "visible") { tick(); draw(); }
+  updateWakeLock();
 });
 
 // ================================================================ 루프
@@ -672,7 +714,7 @@ let lastKey = "";
 function loop() {
   tick();
   const ct = clockText();
-  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}|${togglePos}`;
+  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}|${togglePos.join()}`;
   if ((alarmStart >= 0 && !clockMode) || key !== lastKey) {          // 깜빡임 중이거나 바뀐 것이 있을 때만
     lastKey = key;
     draw();
@@ -687,7 +729,6 @@ window.addEventListener("orientationchange", () => setTimeout(layout, 300));
 layout();
 tick();
 requestAnimationFrame(loop);
-requestWakeLock();
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   // updateViaCache: "none" → sw.js 자체도 항상 서버에서 확인 (홈 화면 앱 업데이트 지연 방지)
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
