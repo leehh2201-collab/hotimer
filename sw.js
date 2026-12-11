@@ -1,6 +1,6 @@
 // HO TIMER 오프라인 캐시 (한 번 열면 인터넷 없이도 실행)
 // 파일을 수정하면 CACHE 이름의 숫자를 올려 주세요 (홈 화면 앱이 새 버전으로 교체됨)
-const CACHE = "ho-timer-v6";
+const CACHE = "ho-timer-v7";
 const FILES = ["./", "index.html", "manifest.json", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE)

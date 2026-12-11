@@ -715,7 +715,24 @@ document.addEventListener("visibilitychange", () => {
 
 // ================================================================ 루프
 let lastKey = "";
+/* iPhone 홈 화면 앱은 처음 열릴 때 화면 크기가 잠시 뒤에 확정되는데 resize 이벤트가 오지 않을 수 있음
+   → 캔버스가 늘어나 원이 타원으로 보임. 실제 표시 크기/안전 영역이 바뀌면 바로 다시 배치. */
+let layoutCheck = 0;
+function needsLayout() {
+  const r = canvas.getBoundingClientRect();
+  if (Math.abs(r.width - W) > 0.5 || Math.abs(r.height - H) > 0.5) return true;
+  if (++layoutCheck % 30 === 0) {               // 안전 영역(노치/홈 바)은 가끔만 확인
+    const old = inset;
+    readInsets();
+    const changed = ["t", "r", "b", "l"].some(key => Math.abs(inset[key] - old[key]) > 0.5);
+    inset = old;
+    return changed;
+  }
+  return false;
+}
+
 function loop() {
+  if (needsLayout()) layout();
   tick();
   const ct = clockText();
   const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}|${togglePos.join()}`;
@@ -730,7 +747,11 @@ loadState();
 document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 300));
+window.addEventListener("pageshow", layout);
+if (window.visualViewport) window.visualViewport.addEventListener("resize", layout);
+if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(canvas);
 layout();
+for (const ms of [100, 500, 1500]) setTimeout(layout, ms);      // 처음 열릴 때 화면 크기 확정 대비
 tick();
 requestAnimationFrame(loop);
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
