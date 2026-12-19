@@ -239,8 +239,8 @@ function loadState() {
   applyCfg();
 }
 /** 설정 값을 화면에 반영 (설정 화면에서 바꿀 때마다 호출) */
-/** 설치 후 처음 실행: 아직 언어를 고르지 않았음 (예전 버전에서 도움말을 이미 본 경우는 제외) */
-const needLang = () => !cfg.langChosen && !cfg.helpShown;
+/** 설치 후 처음 실행: 아직 언어를 고르지 않았음 */
+const needLang = () => !cfg.langChosen;
 /** 처음 실행: English / 한국어 고르는 창 → 고르면 말풍선 도움말 */
 function askLanguage() {
   const back = el("div", "mback"), box = el("div", "mbox"), list = el("div", "mlist");
@@ -336,8 +336,44 @@ function updatePreCount() {
     dirty = true;
   }
 }
+// ---- 마지막 5초 카운트 다운 (5s 토글이 켜져 있을 때): 시작 때와 같은 5, 4, 3, 2, 1 표시 + 숫자마다 소리
+/** 지금 마지막 5초 카운트 다운 중이면 시작 때 카운트 다운과 같은 진행 시간 (0 ~ 5000 ms), 아니면 -1 */
+function endCountElapsed() {
+  if (!cfg.precount || endAt === 0 || dragging || alarmStart >= 0) return -1;
+  const rem = endAt - Date.now();
+  if (rem <= 0 || rem > PRE_COUNT * PRE_STEP_MS) return -1;
+  return PRE_COUNT * PRE_STEP_MS - rem;
+}
+let endNodes = [], endSchedFor = 0;            // 마지막 5초 소리를 예약한 타이머 (endAt), 0 = 예약 없음
+/** 5초가 남기 직전에 숫자 소리 5개를 미리 예약 (시간이 바뀌거나 멈추면 취소) */
+function updateEndCount() {
+  const want = cfg.precount && endAt !== 0 && !dragging && alarmStart < 0 ? endAt : 0;
+  if (endSchedFor && endSchedFor !== want) { cancelEndSound(); endSchedFor = 0; }
+  if (!want || endSchedFor === want) return;
+  const rem = endAt - Date.now();
+  if (rem > PRE_COUNT * PRE_STEP_MS + 400 || rem <= 0) return;
+  endSchedFor = want;
+  scheduleEndSound(rem);
+}
+function scheduleEndSound(rem) {
+  if (!cfg.precountSound || cfg.precountVol <= 0 || !audioCtx) return;
+  try {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { }
+    if (audioCtx.state !== "running") audioCtx.resume();
+    for (let n = PRE_COUNT; n >= 1; n--) {
+      const dt = rem - n * PRE_STEP_MS;            // 숫자 n 이 나타날 때까지 남은 시간
+      if (dt < -80) continue;                      // 이미 지난 숫자
+      endNodes.push(countTone(audioCtx.currentTime + Math.max(0.02, dt / 1000), false, cfg.precountVol));
+    }
+  } catch (e) { }
+}
+function cancelEndSound() {
+  for (const o of endNodes) { try { o.stop(0); } catch (e) { } }
+  endNodes = [];
+}
 function tick() {
   updatePreCount();
+  updateEndCount();
   if (endAt !== 0 && !dragging) {
     const rem = endAt - Date.now();
     if (rem <= 0) { endAt = 0; setValues(0, 0); startAlarm(); }
@@ -754,7 +790,10 @@ function draw() {
   drawBrand();
   drawToggles();
   if ((dragging || cfg.digital) && !clockMode) drawSetTime();
-  if (preStart >= 0 && !clockMode) drawPreCount();
+  if (!clockMode) {
+    if (preStart >= 0) drawPreCount(performance.now() - preStart);
+    else { const e = endCountElapsed(); if (e >= 0) drawPreCount(e); }   // 마지막 5초
+  }
   if (helpVisible && !clockMode) drawHelp();
 }
 
@@ -779,8 +818,7 @@ function drawSetTime() {
 // ---- 시작 전 카운트 다운: 날짜/시각이 표시되는 분 다이얼 가운데 원(테두리 안쪽)에 5, 4, 3, 2, 1
 //      원 배경 = 화면 배경색 (카운트 다운 내내 그대로), 숫자 = 분 다이얼 숫자 색, 크기 = 분 다이얼 숫자의 3배
 //      숫자 하나(1초): 0.2초 동안 밝아지며 커짐 → 0.6초 켜짐 → 0.2초 동안 어두워지며 작아짐
-function drawPreCount() {
-  const e = performance.now() - preStart;
+function drawPreCount(e) {
   if (e < 0 || e >= PRE_COUNT * PRE_STEP_MS) return;
   const n = PRE_COUNT - Math.floor(e / PRE_STEP_MS), inStep = e % PRE_STEP_MS;
   const growing = inStep < PRE_FADE_MS;
@@ -1597,7 +1635,7 @@ function loop() {
   tick();
   const ct = clockStrings();
   const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}`;
-  const anim = (alarmStart >= 0 || preStart >= 0 || knobAmt !== (pressKnob ? 1 : 0)) && !clockMode;   // 깜빡임 / 카운트 다운 / 눌림 애니메이션
+  const anim = (alarmStart >= 0 || preStart >= 0 || endCountElapsed() >= 0 || knobAmt !== (pressKnob ? 1 : 0)) && !clockMode;   // 깜빡임 / 카운트 다운 / 눌림 애니메이션
   if (!overlayOpen() && (dirty || anim || key !== lastKey)) {
     lastKey = key;
     draw();
