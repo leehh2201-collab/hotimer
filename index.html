@@ -119,7 +119,7 @@ const THEMES = [
   { name: "Black", face: [64,64,64],    text: [255,255,255], remain: [255,255,255], sat: [120,175,255], sun: [255,110,110] },
   { name: "Olive", face: [78,82,22],    text: [255,255,255], remain: [139,0,0],     sat: [150,195,255], sun: [255,125,115] },
 ];
-const themeByName = n => THEMES.find(t => t.name === n) || THEMES[0];
+const themeByName = n => THEMES.find(t => t.name === n) || THEMES[2];   // 기본 올리브
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
 const shade = (c, f) => c.map(x => Math.round(x * f));
@@ -200,11 +200,12 @@ const STORE = "ho_timer_state";
 const PRESET_COUNT = 10, PRESET_MAX_SEC = 11 * 3600 + 59 * 60 + 59;
 const PRESET_DEFAULT_SEC = [60, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 7200];
 const DEFAULTS = {
-  theme: "White", endAt: 0, hours: 0, minutes: 0, alarm: false,
+  theme: "Olive", endAt: 0, hours: 0, minutes: 0, alarm: false,
   sound: true, alarmType: 0, alarmVol: 80,          // 알람 소리 켜짐 / 종류 / 볼륨
-  tick: false, tickVol: 60,                          // 바늘 회전 소리 / 볼륨
+  tick: true, tickVol: 15,                           // 바늘 회전 소리 / 볼륨
   precount: false, precountSound: true, precountVol: 60,   // 카운트 다운 (기본 즉시 시작) / 소리 / 볼륨
-  digital: false, keepOn: true, langK: false, cw: false, helpShown: false,
+  digital: true, keepOn: true, langK: false, cw: false, helpShown: false,
+  langChosen: false,                                 // 처음 실행 때 언어를 골랐음
   presets: null,                                     // [{ title, sec }] x 10
 };
 let cfg = {};
@@ -234,10 +235,36 @@ function loadState() {
   minutes = clamp(+cfg.minutes || 0, 0, MAX_MIN - 1 / 60);
   endAt = cfg.endAt || 0;
   alarmStart = cfg.alarm ? performance.now() : -1;
-  helpVisible = !cfg.helpShown;
+  helpVisible = !cfg.helpShown && !needLang();     // 언어를 고르기 전에는 도움말을 보이지 않음
   applyCfg();
 }
 /** 설정 값을 화면에 반영 (설정 화면에서 바꿀 때마다 호출) */
+/** 설치 후 처음 실행: 아직 언어를 고르지 않았음 (예전 버전에서 도움말을 이미 본 경우는 제외) */
+const needLang = () => !cfg.langChosen && !cfg.helpShown;
+/** 처음 실행: English / 한국어 고르는 창 → 고르면 말풍선 도움말 */
+function askLanguage() {
+  const back = el("div", "mback"), box = el("div", "mbox"), list = el("div", "mlist");
+  [["English", false], ["한국어", true]].forEach(([name, k]) => {
+    const lb = el("label");
+    lb.append(document.createTextNode(name));
+    lb.addEventListener("click", () => {
+      back.remove();
+      cfg.langK = k; cfg.langChosen = true; saveCfg();
+      applyCfg();
+      helpVisible = true; clockMode = false; dirty = true;
+    });
+    list.append(lb);
+  });
+  box.append(el("div", "mttl", "Language"), list, el("div", "mbtns"));
+  back.append(box);
+  document.body.append(back);
+}
+/** 설정 → 도움말: 처음 실행 때의 말풍선 도움말을 다시 보여줌 */
+function showHelp() {
+  cfg.langChosen = true; saveCfg();
+  closeOverlay();
+  helpVisible = true; clockMode = false; dirty = true;
+}
 function applyCfg() {
   theme = themeByName(cfg.theme);
   langK = !!cfg.langK;
@@ -785,7 +812,7 @@ function drawHelp() {
   const hp = (d, v, f) => [px(d, v, R_SECTOR * d.scale * f * k), py(d, v, R_SECTOR * d.scale * f * k)];   // 바늘 위의 한 점
 
   const [mx, my] = hp(dialMin, minutes, 0.82);
-  bubble("Drag to adjust minutes", mx, my, mx >= sx(dialMin) - 1 ? "R" : "A", mx + 18 * k, my);
+  bubble(L("드래그하여 분 조정", "Drag to adjust minutes"), mx, my, mx >= sx(dialMin) - 1 ? "R" : "A", mx + 18 * k, my);
 
   // 시/초: 다이얼 위에 자리가 있으면 위에, 없으면(가로 화면 모서리) 아래에
   const subOut = (R_NUM * SUB_SCALE + 14) * k;
@@ -794,21 +821,21 @@ function drawHelp() {
     if (sy(d) - subOut - 40 * k > inset.t) bubble(msg, tx, ty, "A", sx(d), sy(d) - subOut);
     else bubble(msg, tx, ty, "B", sx(d), sy(d) + subOut);
   };
-  subBubble(dialHour, hours, "Drag to adjust hours");
-  subBubble(dialSec, seconds(), "Drag to adjust seconds");
+  subBubble(dialHour, hours, L("드래그하여 시 조정", "Drag to adjust hours"));
+  subBubble(dialSec, seconds(), L("드래그하여 초 조정", "Drag to adjust seconds"));
 
   const cx = sx(dialMin), cy = sy(dialMin);
-  bubble("Touch to change modes", cx, cy + R_KNOB * 0.75 * k, "B", cx, cy + (R_KNOB + 16) * k);
-  bubble("Press and hold to reset the time", cx + R_KNOB * 0.45 * k, cy - R_KNOB * 0.62 * k, "A", cx, cy - (R_KNOB + 12) * k);
+  bubble(L("터치하면 모드 전환", "Touch to change modes"), cx, cy + R_KNOB * 0.75 * k, "B", cx, cy + (R_KNOB + 16) * k);
+  bubble(L("길게 누르면 시간 초기화", "Press and hold to reset the time"), cx + R_KNOB * 0.45 * k, cy - R_KNOB * 0.62 * k, "A", cx, cy - (R_KNOB + 12) * k);
 
   const bcx = (brandBox[0] + brandBox[2]) / 2;
-  bubble("Click to change colors", bcx, brandBox[1] + 16 * u + 3 * u, "A", bcx, brandBox[1] + 4 * u);
+  bubble(L("누르면 배색 변경", "Click to change colors"), bcx, brandBox[1] + 16 * u + 3 * u, "A", bcx, brandBox[1] + 4 * u);
 
   const iconX = alarmSwitchRight - (TOGGLE_W + 16) * u;
-  bubble("Alarm On/Off", iconX - 10 * u, alarmRowY, "L", iconX - 24 * u, alarmRowY);
+  bubble(L("알람 켜기/끄기", "Alarm On/Off"), iconX - 10 * u, alarmRowY, "L", iconX - 24 * u, alarmRowY);
   bubble(L("타이머 시작전 카운트 다운", "Countdown before start"), iconX - 11 * u, countRowY, "L", iconX - 24 * u, countRowY);
-  bubble("Settings", gearX - 9 * u, gearY, "L", gearX - 24 * u, gearY);
-  bubble("Timer presets", presetX, presetY - 9 * u, "A", presetX, alarmRowY - 14 * u);
+  bubble(L("설정", "Settings"), gearX - 9 * u, gearY, "L", gearX - 24 * u, gearY);
+  bubble(L("타이머 종류", "Timer presets"), presetX, presetY - 9 * u, "A", presetX, alarmRowY - 14 * u);
 }
 
 /* 말풍선. (tx, ty) = 꼬리가 가리키는 곳, (ax, ay) = 풍선 기준점
@@ -1455,6 +1482,8 @@ function buildSettings(body) {
   card.append(el("div", "lbl", L("타이머 방향", "Timer direction")));
   card.append(radioRow([L("반시계 방향", "Counterclockwise"), L("시계 방향", "Clockwise")], cfg.cw ? 1 : 0,
     i => setCfg("cw", i === 1)));
+  card.append(divider());
+  card.append(clickRow(L("도움말", "Help"), L("말풍선 안내 보기", "Show tips"), showHelp));
 }
 
 /** 알람 소리 종류 고르기 (누르면 미리 듣기, 확인을 누르면 저장) */
@@ -1579,6 +1608,7 @@ function loop() {
 loadState();
 setAlarmSrc(cfg.alarmType, cfg.alarmVol);
 if (helpVisible) clockMode = false;
+if (needLang()) askLanguage();
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 300));
 window.addEventListener("pageshow", layout);
