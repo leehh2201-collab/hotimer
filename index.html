@@ -15,40 +15,116 @@
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-    touch-action: none; overscroll-behavior: none; }
+    touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
   canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; }
   #safe { position: fixed; visibility: hidden; pointer-events: none;
     padding: env(safe-area-inset-top) env(safe-area-inset-right)
              env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+  /* ---- 설정 / 타이머 종류 화면 (안드로이드 앱과 같은 모양) */
+  .ov { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; box-sizing: border-box;
+    background: #f2f2f7; color: #1c1c1e;
+    font-family: -apple-system, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .ov.hidden { display: none; }
+  .ov * { touch-action: manipulation; }
+  .hdr { flex: none; display: flex; align-items: center; padding: 6px 16px 6px 4px; }
+  .back { width: 52px; height: 48px; border: 0; background: none; color: inherit; font-size: 24px; padding: 0; cursor: pointer; }
+  .ttl { font-size: 21px; font-weight: 700; }
+  .body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+    padding: 4px 16px 24px; touch-action: pan-y; }
+  .sec { font-size: 14px; font-weight: 700; color: #5a5a5f; padding: 18px 8px 8px; }
+  .desc { font-size: 13px; color: #6e6e73; padding: 4px 8px 12px; }
+  .card { background: #fff; border-radius: 14px; padding: 4px 0; }
+  .row { display: flex; align-items: center; box-sizing: border-box; min-height: 56px; padding: 12px 12px 12px 16px; cursor: pointer; }
+  .row .t { flex: 1; min-width: 0; }
+  .t1 { font-size: 16px; }
+  .t2 { font-size: 13px; color: #6e6e73; margin-top: 2px; }
+  .val { font-size: 15px; color: #6e6e73; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chev { font-size: 20px; color: #6e6e73; padding-left: 8px; }
+  .div { height: 1px; background: #e1e1e6; margin-left: 16px; }
+  .lbl { font-size: 16px; padding: 12px 16px 2px; }
+  .radios { display: flex; flex-wrap: wrap; padding: 4px 12px 10px 10px; }
+  .radios label { flex: 1; display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 15px; white-space: nowrap; cursor: pointer; }
+  .radios input, .mlist input { accent-color: #34c759; width: 20px; height: 20px; margin: 0 2px 0 0; }
+  .swatch { width: 16px; height: 16px; border-radius: 50%; border: 3px solid; flex: none; }
+  .seek { padding: 12px 16px 8px; }
+  .seek .top { display: flex; }
+  .seek .top .t1 { flex: 1; }
+  .seek .pct { font-size: 15px; color: #6e6e73; }
+  .seek input { width: 100%; margin: 14px 0 8px; accent-color: #34c759; }
+  .off { opacity: 0.4; pointer-events: none; }
+  .sw { position: relative; width: 51px; height: 31px; flex: none; margin-left: 8px; }
+  .sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .sw .trk { position: absolute; inset: 0; border-radius: 16px; background: #bebec3; transition: background .2s; pointer-events: none; }
+  .sw .trk::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%;
+    background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.25); transition: transform .2s; }
+  .sw input:checked + .trk { background: #34c759; }
+  .sw input:checked + .trk::after { transform: translateX(20px); }
+  /* 타이머 종류 */
+  .prow { display: flex; align-items: center; min-height: 60px; padding: 6px 12px; box-sizing: border-box; }
+  .pnum { width: 22px; text-align: center; font-size: 14px; color: #6e6e73; flex: none; }
+  .ptitle { flex: 1; min-width: 0; border: 0; background: none; font: inherit; font-size: 16px; color: #1c1c1e;
+    padding: 10px 8px; outline: none; -webkit-user-select: text; user-select: text; }
+  .ptitle::placeholder { color: #a0a0a5; }
+  .ptime { flex: none; margin-left: 6px; border: 0; border-radius: 8px; background: #f2f2f7; color: #1c1c1e;
+    font: 700 17px ui-monospace, Menlo, monospace; padding: 8px 10px; cursor: pointer; }
+  .papply { flex: none; margin-left: 8px; border: 0; border-radius: 8px; background: #34c759; color: #fff;
+    font-size: 15px; font-weight: 700; padding: 9px 14px; cursor: pointer; }
+  /* 선택 창 */
+  .mback { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.35); display: flex; align-items: center; justify-content: center; }
+  .mbox { background: #fff; border-radius: 14px; width: min(320px, 88vw); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+  .mttl { font-size: 18px; font-weight: 700; padding: 18px 20px 8px; }
+  .mlist { overflow-y: auto; touch-action: pan-y; padding: 0 8px; }
+  .mlist label { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; font-size: 16px; cursor: pointer; }
+  .mbtns { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 12px 12px; }
+  .mbtns button { border: 0; background: none; color: #248a3d; font-size: 16px; font-weight: 600; padding: 10px 14px; cursor: pointer; }
+  .tpick { display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding: 12px 16px 4px; }
+  .tpick .col { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: #6e6e73; }
+  .tpick select { font: 700 22px ui-monospace, Menlo, monospace; padding: 6px 8px; border-radius: 8px; border: 1px solid #d1d1d6; background: #f2f2f7; color: #1c1c1e; }
+  .tpick .colon { font-size: 22px; padding-bottom: 8px; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="safe"></div>
+<div id="ov" class="ov hidden"></div>
 <script>
 "use strict";
 /*
- * HO TIMER (웹앱 / iPhone 용) - Time Timer 스타일, 최대 4시간
- *  - 가운데 큰 다이얼: 분 (드래그 1분 단위), 왼쪽 위: 시 (0~3, 드래그 1시간 단위),
- *    오른쪽 위: 초 (분 다이얼의 초 표시, 조작 없음)
- *  - 놓으면 카운트다운 시작, 1초마다 감소, 0이면 멈춤 + 깜빡임 (탭하면 해제)
- *  - 분 다이얼 가운데 동그란 부분 탭 → 시계 모드 (큰 시각 + 지난달/이번달/다음달 달력)
- *  - 오른쪽 아래 HO TIMER 탭 → 배색 변경 (White → Black → Olive)
- *  - 0이 되면 알람 소리 (앱이 화면에 떠 있을 때만, 최대 60초 / 탭하면 멈춤)
- *  - 왼쪽 아래 종 + 스위치: 오른쪽으로 밀면 알람 소리 켜짐, 왼쪽으로 밀면 꺼짐 (탭해도 전환)
- *  - 그 아래 S 화면 + 스위치: 상시 화면 켜짐/꺼짐 (켜져 있으면 타이머 작동 중 화면이 꺼지지 않음)
+ * HO TIMER (웹앱 / iPhone 용) - 안드로이드 앱과 같은 기능 (Time Timer 스타일, 최대 11:59:59)
+ *  - 가운데 큰 다이얼: 분 (0~59, 드래그 1분 단위, 0을 지나면 59↔0 으로 이어짐), 왼쪽 위: 시 (0~11, 숫자는 0/3/6/9),
+ *    오른쪽 위: 초 (드래그 1초 단위). 세 다이얼은 서로 독립 (하나를 돌려도 다른 값은 그대로)
+ *  - 시각이 표시된 가운데 원을 누른 채로 있으면 0:00:00 으로 초기화 (짧게 탭하면 시계 모드)
+ *  - 돌리는 동안 HO TIMER 위에 설정 시간 HH:MM:SS 표시 (설정의 디지털 시각 표시가 켜져 있으면 항상 표시)
+ *  - 놓으면 카운트다운 시작, 1초마다 감소, 0이면 멈춤 + 깜빡임 + 알람 소리 (앱이 화면에 떠 있을 때만)
+ *  - 분 다이얼 가운데 동그란 부분 탭 → 시계 모드 (큰 시각 + 지난달/이번달/다음달 달력), 다시 탭하면 복귀
+ *  - 왼쪽 아래 HO TIMER 탭 → 배색 변경 (White → Black → Olive, 설정 화면에서도 선택 가능)
+ *  - 오른쪽 아래 종 + 스위치: 알람 소리 켜짐/꺼짐 (밀거나 탭)
+ *  - 그 아래 '5s' + 스위치: 켜면 타이머 시작 전 분 다이얼 가운데 원에 5, 4, 3, 2, 1 카운트 다운
+ *    (숫자마다 0.2초 밝아짐 → 0.6초 켜짐 → 0.2초 어두워짐) 후 시작. 끄면 바로 시작
+ *  - 그 아래 톱니바퀴: 설정 화면 (알람 소리/종류/볼륨, 바늘 소리/볼륨, 카운트 다운/소리/볼륨, 배색,
+ *    디지털 시각, 화면 켜짐 유지, 언어, 타이머 방향), 오른쪽 목록 아이콘: 타이머 종류 (사전 설정 10개)
+ *  - 최초 실행 시 도움말 풍선 표시 (아무 곳이나 탭하면 닫힘)
  *  - 키보드: ↑ +10분, ↓ -10분, → +1분, ← -1분
  */
 
+// ================================================================ 언어
+let langK = false;                       // false = English, true = 한국어
+const L = (ko, en) => langK ? ko : en;
+
 // ================================================================ 배색
 const THEMES = [
-  { name: "White", face: [255,255,255], text: [0,0,0],       remain: [255,140,0], sat: [0,90,220],    sun: [225,30,30] },
+  { name: "White", face: [255,255,255], text: [0,0,0],       remain: [255,140,0],   sat: [0,90,220],    sun: [225,30,30] },
   { name: "Black", face: [64,64,64],    text: [255,255,255], remain: [255,255,255], sat: [120,175,255], sun: [255,110,110] },
-  { name: "Olive", face: [78,82,22],    text: [255,255,255], remain: [139,0,0],   sat: [150,195,255], sun: [255,125,115] },
+  { name: "Olive", face: [78,82,22],    text: [255,255,255], remain: [139,0,0],     sat: [150,195,255], sun: [255,125,115] },
 ];
+const themeByName = n => THEMES.find(t => t.name === n) || THEMES[0];
 const rgb = c => `rgb(${c[0]},${c[1]},${c[2]})`;
 const mix = (a, b, t) => a.map((x, i) => Math.round(x + (b[i] - x) * t));
 const shade = (c, f) => c.map(x => Math.round(x * f));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const p2 = v => String(v).padStart(2, "0");
 
 // ================================================================ 한국 공휴일 (대체공휴일 포함)
 const LUNAR = {   // 설날, 부처님오신날, 추석 (양력)  ※ 설날/추석은 전날~다음날 3일
@@ -101,61 +177,138 @@ const isHoliday = (y, m, d) => holidaysOf(y).has(y * 10000 + m * 100 + d);
 // ================================================================ 다이얼 정의 (540 x 716 기준)
 const R_SECTOR = 540 * 0.315, R_NUM = 540 * 0.395, R_KNOB = 540 * 0.12, R_KNOB_SUB = 17, SUB_SCALE = 0.4;
 const BASE_W = 540, BASE_H = 716;
-const MAX_MIN = 60, MAX_HOURS = 3, MAX_TOTAL = MAX_HOURS * 3600 + MAX_MIN * 60;
+const MAX_MIN = 60, MAX_HOURS = 11, MAX_TOTAL = MAX_HOURS * 3600 + MAX_MIN * 60 - 1;   // 11:59:59
+const HOLD_MS = 700;                       // 가운데 원 길게 누르기 → 초기화
+const TOGGLE_W = 36, TOGGLE_H = 18, TOGGLE_GAP = 34, TOGGLE_ON = [52, 199, 89], HELP_BG = [33, 37, 41];
+const PRE_COUNT = 5, PRE_STEP_MS = 1000, PRE_FADE_MS = 200;   // 시작 전 카운트 다운
 const range = (n, step = 1) => Array.from({ length: Math.ceil(n / step) }, (_, i) => i * step);
 const dialMin = { bx: 270, by: 444, scale: 1, steps: 60, font: 31,
   ticks: range(60).map(m => [m, m % 5 === 0]), labels: range(60, 5).map(m => [m, String(m)]) };
-const dialHour = { bx: 125, by: 128, scale: SUB_SCALE, steps: 4, font: 17,
-  ticks: range(16).map(q => [q / 4, q % 4 === 0]), labels: range(4).map(h => [h, String(h)]) };
+const dialHour = { bx: 125, by: 128, scale: SUB_SCALE, steps: 12, font: 17,
+  ticks: range(12).map(h => [h, h % 3 === 0]), labels: range(12, 3).map(h => [h, String(h)]) };   // 0, 3, 6, 9
 const dialSec = { bx: 415, by: 128, scale: SUB_SCALE, steps: 60, font: 14,
   ticks: range(60).map(m => [m, m % 5 === 0]), labels: range(60, 5).map(m => [m, String(m)]) };
 const DIALS = [dialMin, dialHour, dialSec];
+const WEEKDAYS_E = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], WEEKDAYS_K = ["일", "월", "화", "수", "목", "금", "토"];
+const MONTHS_E = ["January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December"];
+
+// ================================================================ 저장 (앱을 닫았다 열어도 유지)
+const STORE = "ho_timer_state";
+const PRESET_COUNT = 10, PRESET_MAX_SEC = 11 * 3600 + 59 * 60 + 59;
+const PRESET_DEFAULT_SEC = [60, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 7200];
+const DEFAULTS = {
+  theme: "White", endAt: 0, hours: 0, minutes: 0, alarm: false,
+  sound: true, alarmType: 0, alarmVol: 80,          // 알람 소리 켜짐 / 종류 / 볼륨
+  tick: false, tickVol: 60,                          // 바늘 회전 소리 / 볼륨
+  precount: false, precountSound: true, precountVol: 60,   // 카운트 다운 (기본 즉시 시작) / 소리 / 볼륨
+  digital: false, keepOn: true, langK: false, cw: false, helpShown: false,
+  presets: null,                                     // [{ title, sec }] x 10
+};
+let cfg = {};
+function loadCfg() {
+  try { cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(STORE) || "{}")); }
+  catch (e) { cfg = Object.assign({}, DEFAULTS); }
+  if (!Array.isArray(cfg.presets) || cfg.presets.length !== PRESET_COUNT)
+    cfg.presets = PRESET_DEFAULT_SEC.map(sec => ({ title: "", sec }));
+}
+function saveCfg() { try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch (e) { } }
 
 // ================================================================ 상태
-const STORE = "ho_timer_state";
 let theme = THEMES[0], hours = 0, minutes = 0, endAt = 0, alarmStart = -1;
-let wrapFree = false;   // 드래그 첫 움직임 전 (0/60 에서 양방향 가능)
-let dragging = null, clockMode = false, pressKnob = false, pressX = 0, pressY = 0, lastClock = "";
-// 왼쪽 아래 스위치 [0 = 알람 소리, 1 = 상시 화면]: 손잡이 위치 0(꺼짐) ~ 1(켜짐), togglePress = 누른 스위치(-1 = 없음)
-let soundOn = true, keepOn = true, togglePos = [1, 1], togglePress = -1, toggleMoved = false, togglePos0 = 0;
-const TOGGLE_W = 36, TOGGLE_H = 18, TOGGLE_GAP = 34, TOGGLE_ON = [52, 199, 89];
+let dragging = null, clockMode = false, pressKnob = false, pressX = 0, pressY = 0, helpVisible = false;
+let alarmPos = 1, countPos = 0;            // 알람 / 카운트 다운 스위치 손잡이 위치 (0 = 왼쪽 ~ 1 = 오른쪽)
+let togglePress = false, toggleCount = false, toggleMoved = false, togglePos0 = 0;
+let preStart = -1;                         // 카운트 다운 시작 (performance.now), -1 = 카운트 다운 중 아님
+let holdTimer = 0, holdFired = false;
+let dirty = true;                          // 다시 그려야 함
+const dir = () => cfg.cw ? 1 : -1;         // 각도 방향: 반시계 = -1, 시계 = +1
+const seconds = () => Math.round(minutes * 60) % 60;
+const wholeMinutes = () => Math.floor(Math.round(minutes * 60) / 60);
 
 function loadState() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE) || "{}");
-    theme = THEMES.find(t => t.name === s.theme) || THEMES[0];
-    hours = s.hours || 0; minutes = s.minutes || 0; endAt = s.endAt || 0;
-    alarmStart = s.alarm ? performance.now() : -1;
-    soundOn = s.sound !== false; keepOn = s.keepOn !== false;
-    togglePos = [soundOn ? 1 : 0, keepOn ? 1 : 0];
-  } catch (e) { /* 저장소 사용 불가 - 기본값 */ }
+  loadCfg();
+  hours = clamp(cfg.hours | 0, 0, MAX_HOURS);
+  minutes = clamp(+cfg.minutes || 0, 0, MAX_MIN - 1 / 60);
+  endAt = cfg.endAt || 0;
+  alarmStart = cfg.alarm ? performance.now() : -1;
+  helpVisible = !cfg.helpShown;
+  applyCfg();
+}
+/** 설정 값을 화면에 반영 (설정 화면에서 바꿀 때마다 호출) */
+function applyCfg() {
+  theme = themeByName(cfg.theme);
+  langK = !!cfg.langK;
+  document.documentElement.lang = langK ? "ko" : "en";
+  if (!togglePress) { alarmPos = cfg.sound ? 1 : 0; countPos = cfg.precount ? 1 : 0; }
+  if (!cfg.precount && preStart >= 0) { cancelPreCount(); startNow(); }   // '즉시 시작'으로 바꾸면 바로 시작
+  if (!cfg.sound) stopSound();
+  document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
+  updateWakeLock();
+  dirty = true;
 }
 function save() {
-  try {
-    localStorage.setItem(STORE, JSON.stringify({ theme: theme.name, hours, minutes, endAt, alarm: alarmStart >= 0, sound: soundOn, keepOn }));
-  } catch (e) { }
+  cfg.theme = theme.name; cfg.endAt = endAt; cfg.hours = hours; cfg.minutes = minutes; cfg.alarm = alarmStart >= 0;
+  saveCfg();
 }
-const seconds = () => Math.round(minutes * 60) % 60;
 
 // ================================================================ 카운트다운
+/** 시/분(소수 = 초) 설정. 시 0~11, 분 0~59(+초) → 최대 11:59:59 */
 function setValues(h, m) {
-  hours = Math.max(0, Math.min(MAX_HOURS, h | 0));
-  minutes = Math.max(0, Math.min(MAX_MIN, m));
+  const hh = clamp(h | 0, 0, MAX_HOURS), mm = clamp(m, 0, MAX_MIN - 1 / 60);   // 60분은 없음
+  if (hh !== hours || mm !== minutes) {
+    if (dragging) tickPlay();                // 바늘을 한 칸 돌릴 때마다 딸깍 (설정)
+    hours = hh; minutes = mm; dirty = true;
+  }
 }
+const setWholeMinutes = m => setValues(hours, m + seconds() / 60);           // 분만 (초는 그대로)
+const setHours = h => setValues(h, minutes);                                  // 시만
+const setSeconds = s => setValues(hours, wholeMinutes() + clamp(s, 0, 59) / 60);   // 초만
 function setRemaining(secF) {      // 남은 초 → 시/분 (예: 6000초 → 시 1, 분 40)
-  const sec = Math.max(0, Math.min(MAX_TOTAL, Math.ceil(secF - 1e-6)));
+  const sec = clamp(Math.ceil(secF - 1e-6), 0, MAX_TOTAL);
   const h = Math.min(MAX_HOURS, Math.floor(sec / 3600));
   setValues(h, (sec - h * 3600) / 60);
 }
 const totalSec = () => hours * 3600 + minutes * 60;
 const remainingSec = () => endAt === 0 ? totalSec() : Math.max(0, endAt - Date.now()) / 1000;
+
+/* 놓았을 때 시작: 카운트 다운이 켜져 있으면 5, 4, 3, 2, 1 후 시작 */
 function start() {
+  if (cfg.precount && totalSec() > 0) beginPreCount(); else startNow();
+}
+function startNow(lateMs = 0) {             // lateMs: 카운트 다운이 끝난 뒤 지난 시간 (화면이 잠시 꺼졌던 경우)
   const t = totalSec();
-  endAt = t > 0 ? Date.now() + t * 1000 : 0;
+  endAt = t > 0 ? Date.now() - lateMs + Math.round(t * 1000) : 0;
   save();
   updateWakeLock();
 }
+// ---- 시작 전 카운트 다운 (숫자마다 1초: 0.2초 밝아짐 + 0.6초 켜짐 + 0.2초 어두워짐, 5번)
+function beginPreCount() {
+  endAt = 0;
+  save();
+  preStart = performance.now();
+  scheduleCountSound();          // 터치한 순간에 소리 6개를 미리 예약 (iPhone 자동 재생 제한 대비)
+  updateWakeLock();
+  dirty = true;
+}
+function cancelPreCount() {
+  if (preStart < 0) return;
+  preStart = -1;
+  cancelCountSound();
+  dirty = true;
+}
+function updatePreCount() {
+  if (preStart < 0) return;
+  const e = performance.now() - preStart;
+  if (e >= PRE_COUNT * PRE_STEP_MS) {
+    preStart = -1;
+    startNow(e - PRE_COUNT * PRE_STEP_MS);
+    endCountSound();
+    dirty = true;
+  }
+}
 function tick() {
+  updatePreCount();
   if (endAt !== 0 && !dragging) {
     const rem = endAt - Date.now();
     if (rem <= 0) { endAt = 0; setValues(0, 0); startAlarm(); }
@@ -163,43 +316,144 @@ function tick() {
   }
   updateWakeLock();
 }
+/** 사전 설정 타이머 적용: 그 시간으로 바로 시작 (카운트 다운이 켜져 있으면 카운트 다운 후) */
+function startPreset(sec) {
+  stopAlarm();
+  cancelPreCount();
+  clockMode = false;
+  setRemaining(clamp(sec, 0, PRESET_MAX_SEC));
+  endAt = 0;
+  start();
+  dirty = true;
+}
 function adjust(delta) {                     // 방향키: 전체 남은 시간 증감
   if (dragging) return;
   stopAlarm();
+  cancelPreCount();
   clockMode = false;
-  const rem = Math.max(0, Math.min(MAX_TOTAL, remainingSec() + delta * 60));
+  const rem = clamp(remainingSec() + delta * 60, 0, MAX_TOTAL);
   const running = endAt !== 0;
   setRemaining(rem);
   if (rem <= 0) { endAt = 0; save(); }
   else if (running) { endAt = Date.now() + rem * 1000; save(); }
   else start();
-  draw();
+  dirty = true;
 }
 
 // ================================================================ 알람 (깜빡임)
 function startAlarm() {
   if (alarmStart < 0) alarmStart = performance.now();
-  clockMode = false;
+  clockMode = false;                         // 시계 모드였으면 타이머 화면으로
+  closeOverlay();                            // 설정 화면 등이 열려 있으면 닫고 타이머 화면으로
   save();
   if (navigator.vibrate) navigator.vibrate([400, 200, 400]);
-  if (soundOn) startSound();
+  if (cfg.sound) startSound();
+  dirty = true;
 }
 function stopAlarm() {
   stopSound();
   if (alarmStart < 0) return false;
   alarmStart = -1;
   save();
+  dirty = true;
   return true;
 }
 
-// ================================================================ 알람 소리 (기본 알람: 삐삐삐삐 - 반복)
-// iPhone 은 사용자가 화면을 터치해야 소리를 낼 수 있어서, 터치할 때마다 오디오를 준비해 둠
-// ※ iPhone(WebKit)은 손가락을 '뗄 때'(touchend/pointerup/click)만 사용자 동작으로 인정 → 뗄 때도 준비
-let audioCtx = null, soundTimer = 0, soundStop = 0;
+// ================================================================ 소리
+/* iPhone 대응
+   - Web Audio 는 무음 스위치/백그라운드 전환 등에 따라 꺼지는 경우가 많음
+     → 알람음은 WAV 로 만들어 <audio> 로 재생 (음악처럼 재생되어 무음 스위치와 관계없이 울림)
+   - iPhone 은 사용자가 터치한 순간에 한 번 재생해 둔 소리만 나중에 자동 재생 가능
+     → 터치할 때 소리 없이(muted) 한 번 재생/정지해서 준비해 둠
+   - iPhone 은 <audio> 볼륨을 바꿀 수 없음 → 알람 볼륨은 소리 파일(WAV)을 만들 때 크기를 반영
+   - <audio> 재생이 실패하면 Web Audio 로 삐 소리를 대신 냄 */
+const gain = pct => { const v = clamp(pct, 0, 100) / 100; return v * v; };   // 귀로 듣기에 고르게 커지도록 제곱
+const ALARM_TYPES = [
+  { ko: "기본 알람", en: "Default alarm", len: 1.4 },
+  { ko: "디지털", en: "Digital", len: 1.0 },
+  { ko: "차임", en: "Chime", len: 2.0 },
+  { ko: "벨", en: "Bell", len: 1.2 },
+];
+const alarmTypeName = i => { const t = ALARM_TYPES[i] || ALARM_TYPES[0]; return L(t.ko, t.en); };
+
+/** 알람 소리 한 주기 (반복 재생), -1 ~ 1 */
+function alarmSample(type, t) {
+  const sq = f => Math.sin(2 * Math.PI * f * t) >= 0 ? 1 : -1;
+  if (type === 1) {                                   // 디지털: 빠른 삐삐삐삐
+    const idx = Math.floor(t / 0.12), tt = t - idx * 0.12;
+    if (idx < 4 && tt < 0.07) return sq(2000) * 0.55 * Math.min(1, tt / 0.004, (0.07 - tt) / 0.006);
+    return 0;
+  }
+  if (type === 2) {                                   // 차임: 딩-동-댕 (점점 사라짐)
+    let x = 0;
+    [[0, 1319], [0.45, 1047], [0.9, 784]].forEach(([s, f]) => {
+      const dt = t - s;
+      if (dt >= 0) x += Math.exp(-dt / 0.45) * Math.min(1, dt / 0.005) *
+        (0.75 * Math.sin(2 * Math.PI * f * dt) + 0.2 * Math.sin(2 * Math.PI * f * 2.01 * dt));
+    });
+    return x * 0.7;
+  }
+  if (type === 3) {                                   // 벨: 따르릉
+    if (t >= 0.8) return 0;
+    const am = 0.5 + 0.5 * Math.sin(2 * Math.PI * 25 * t);
+    return am * (0.5 * Math.sin(2 * Math.PI * 880 * t) + 0.35 * Math.sin(2 * Math.PI * 1320 * t)) *
+      Math.min(1, t / 0.01, (0.8 - t) / 0.02);
+  }
+  const idx = Math.floor(t / 0.2), tt = t - idx * 0.2;   // 기본: 삐 4번 (0.8초) + 쉼
+  if (idx < 4 && tt < 0.11) return sq(1000) * 0.6 * Math.min(1, tt / 0.005, (0.11 - tt) / 0.01);
+  return 0;
+}
+function makeWav(len, fn) {
+  const rate = 22050, n = Math.round(rate * len);
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const str = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVE");
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  str(36, "data"); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(clamp(fn(i / rate), -1, 1) * 32767), true);
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+
+let audioCtx = null, soundTimer = 0, soundStop = 0, soundPlaying = false, previewing = false;
+let alarmAudio = null, audioReady = false, audioBusy = false, alarmKey = "", alarmUrl = "";
+try {
+  alarmAudio = new Audio();
+  alarmAudio.loop = true;
+  alarmAudio.preload = "auto";
+  alarmAudio.setAttribute("playsinline", "");
+} catch (e) { alarmAudio = null; }
+
+/** 알람 소리 파일 준비 (종류 / 볼륨이 바뀌었을 때만 새로 만듦) */
+function setAlarmSrc(type, vol) {
+  if (!alarmAudio) return;
+  const key = type + "|" + vol;
+  if (key === alarmKey) return;
+  alarmKey = key;
+  const g = gain(vol), len = (ALARM_TYPES[type] || ALARM_TYPES[0]).len;
+  const url = makeWav(len, t => alarmSample(type, t) * g);
+  alarmAudio.src = url;
+  if (alarmUrl) URL.revokeObjectURL(alarmUrl);
+  alarmUrl = url;
+  audioReady = false;
+}
+
 for (const ev of ["touchend", "pointerup", "click", "keydown"]) {
   document.addEventListener(ev, () => unlockAudio(), { capture: true, passive: true });
 }
 function unlockAudio() {
+  // 1) <audio>: 소리 없이 한 번 재생 → 정지 (이후 알람 때 자동 재생 가능)
+  if (alarmAudio && !audioReady && !audioBusy && !soundPlaying && !previewing) {
+    audioBusy = true;
+    alarmAudio.muted = true;
+    let p;
+    try { p = alarmAudio.play(); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).then(() => {
+      audioReady = true;
+      if (!soundPlaying && !previewing) { alarmAudio.pause(); alarmAudio.currentTime = 0; }
+    }).catch(() => { }).then(() => { alarmAudio.muted = false; audioBusy = false; });
+  }
+  // 2) Web Audio (바늘 소리, 카운트 다운 소리, 예비 알람)
   try {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -212,47 +466,148 @@ function unlockAudio() {
     src.connect(audioCtx.destination); src.start(0);
   } catch (e) { }
 }
-function beepCycle() {                    // 짧은 삐 4번 (0.8초) + 쉼 → 1.4초마다 반복
+function beepCycle() {                    // (예비용) Web Audio 로 짧은 삐 4번
   if (!audioCtx) return;
-  const t0 = audioCtx.currentTime + 0.03;
+  if (audioCtx.state !== "running") audioCtx.resume();
+  const t0 = audioCtx.currentTime + 0.03, v = 0.3 * gain(cfg.alarmVol);
   for (let i = 0; i < 4; i++) {
     const o = audioCtx.createOscillator(), g = audioCtx.createGain(), s0 = t0 + i * 0.2;
     o.type = "square"; o.frequency.value = 1000;
     g.gain.setValueAtTime(0, s0);
-    g.gain.linearRampToValueAtTime(0.2, s0 + 0.005);
-    g.gain.setValueAtTime(0.2, s0 + 0.1);
+    g.gain.linearRampToValueAtTime(v, s0 + 0.005);
+    g.gain.setValueAtTime(v, s0 + 0.1);
     g.gain.linearRampToValueAtTime(0, s0 + 0.11);
     o.connect(g); g.connect(audioCtx.destination);
     o.start(s0); o.stop(s0 + 0.12);
   }
 }
-function startSound() {
-  stopSound();
-  unlockAudio();
-  if (!audioCtx) return;
+function startBeepFallback() {
+  if (!soundPlaying || soundTimer) return;
   beepCycle();
   soundTimer = setInterval(beepCycle, 1400);
-  soundStop = setTimeout(stopSound, 60000);          // 최대 60초
+}
+function playAlarmAudio(maxMs) {
+  // iOS 17+: 무음 스위치와 관계없이 재생되는 '재생' 모드
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { }
+  if (alarmAudio) {
+    alarmAudio.muted = false;
+    try { alarmAudio.currentTime = 0; } catch (e) { }
+    let p;
+    try { p = alarmAudio.play(); } catch (e) { p = Promise.reject(e); }
+    Promise.resolve(p).catch(() => { audioReady = false; unlockAudio(); startBeepFallback(); });
+  } else {
+    unlockAudio();
+    startBeepFallback();
+  }
+  soundStop = setTimeout(stopSound, maxMs);
+}
+function startSound() {                   // 알람 울림 (최대 60초)
+  stopSound();
+  soundPlaying = true;
+  setAlarmSrc(cfg.alarmType, cfg.alarmVol);
+  playAlarmAudio(60000);
+}
+function previewAlarm(type, vol) {        // 설정 화면 미리 듣기 (3초)
+  stopSound();
+  if (vol <= 0) return;
+  previewing = true;
+  setAlarmSrc(type, vol);
+  playAlarmAudio(3000);
 }
 function stopSound() {
+  soundPlaying = false; previewing = false;
   clearInterval(soundTimer); clearTimeout(soundStop);
   soundTimer = soundStop = 0;
+  if (alarmAudio) { try { alarmAudio.pause(); alarmAudio.currentTime = 0; } catch (e) { } }
+  if (preStart < 0) { try { if (navigator.audioSession) navigator.audioSession.type = "auto"; } catch (e) { } }
 }
-function setToggle(which, on) {
-  togglePos[which] = on ? 1 : 0;
-  if (which === 0) { soundOn = on; if (!on) stopSound(); }
-  else { keepOn = on; updateWakeLock(); }
-  save(); draw();
+
+// ---- 바늘 회전 소리: 한 칸마다 짧은 '딸깍' (연속으로 돌리면 '따라락')
+let tickBuf = null, lastTick = 0;
+function tickPlayAt(pct, force) {
+  if (!audioCtx || pct <= 0) return;
+  const now = performance.now();
+  if (!force && now - lastTick < 22) return;      // 너무 빠르면 겹치지 않게
+  lastTick = now;
+  try {
+    if (audioCtx.state !== "running") audioCtx.resume();
+    if (!tickBuf) {                               // 15ms: 높은 금속성 음 + 짧은 잡음, 빠르게 사라짐
+      const rate = audioCtx.sampleRate, n = Math.round(rate * 0.015);
+      tickBuf = audioCtx.createBuffer(1, n, rate);
+      const d = tickBuf.getChannelData(0);
+      let seed = 7;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < n; i++) {
+        const t = i / rate, env = Math.exp(-t / 0.0022);
+        d[i] = (0.55 * Math.sin(2 * Math.PI * 3100 * t) + 0.25 * Math.sin(2 * Math.PI * 5300 * t) + 0.35 * (rnd() * 2 - 1)) * env * 0.9;
+      }
+    }
+    const src = audioCtx.createBufferSource(), g = audioCtx.createGain();
+    src.buffer = tickBuf; g.gain.value = gain(pct);
+    src.connect(g); g.connect(audioCtx.destination); src.start();
+  } catch (e) { }
+}
+function tickPlay() { if (cfg.tick) tickPlayAt(cfg.tickVol, false); }
+function tickPreview(pct) {
+  unlockAudio();
+  for (let i = 0; i < 6; i++) setTimeout(() => tickPlayAt(pct, true), i * 45 + 60);
+}
+
+// ---- 카운트 다운 소리: 숫자마다 짧은 '삐', 시작할 때 높고 긴 '삐-'
+/* 터치한 순간에 Web Audio 로 6개의 소리를 시간표대로 한꺼번에 예약
+   → 나중에 소리를 새로 재생하지 않아도 되므로 iPhone 자동 재생 제한에 걸리지 않음.
+   iOS 17+ 는 카운트 다운 동안 '재생' 모드로 바꿔 무음 스위치와 관계없이 들리게 함. */
+let countNodes = [];
+function countTone(s0, go, vol) {
+  const len = go ? 0.38 : 0.13, v = 0.6 * gain(vol);
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+  o.type = "sine"; o.frequency.value = go ? 1320 : 880;
+  g.gain.setValueAtTime(0, s0);
+  g.gain.linearRampToValueAtTime(v, s0 + 0.008);
+  g.gain.setValueAtTime(v, s0 + len - 0.03);
+  g.gain.linearRampToValueAtTime(0, s0 + len);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(s0); o.stop(s0 + len + 0.02);
+  return o;
+}
+function scheduleCountSound() {
+  cancelCountSound();
+  if (!cfg.precountSound || cfg.precountVol <= 0) return;
+  unlockAudio();
+  if (!audioCtx) return;
+  try {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { }
+    if (audioCtx.state !== "running") audioCtx.resume();
+    const t0 = audioCtx.currentTime + 0.02;
+    for (let i = 0; i <= PRE_COUNT; i++) countNodes.push(countTone(t0 + i * PRE_STEP_MS / 1000, i === PRE_COUNT, cfg.precountVol));
+  } catch (e) { }
+}
+function cancelCountSound() {
+  for (const o of countNodes) { try { o.stop(0); } catch (e) { } }
+  countNodes = [];
+  endCountSound();
+}
+function endCountSound() {                     // 마지막 소리가 끝난 뒤 '재생' 모드 해제 (알람이 울리는 중이면 그대로)
+  setTimeout(() => {
+    if (!soundPlaying && !previewing && preStart < 0) { try { if (navigator.audioSession) navigator.audioSession.type = "auto"; } catch (e) { } }
+  }, 600);
+}
+function countPreview(pct) {
+  unlockAudio();
+  if (!audioCtx || pct <= 0) return;
+  try { if (audioCtx.state !== "running") audioCtx.resume(); countTone(audioCtx.currentTime + 0.03, false, pct); } catch (e) { }
 }
 
 // ================================================================ 화면
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
 const FONT = '-apple-system, "SF Pro Text", "Apple SD Gothic Neo", "Malgun Gothic", Roboto, sans-serif';
-let W = 0, H = 0, k = 1, inset = { t: 0, r: 0, b: 0, l: 0 };
+let W = 0, H = 0, k = 1, u = 1, inset = { t: 0, r: 0, b: 0, l: 0 };   // u = 아래쪽 글자/스위치 배율 (너무 작아지지 않게)
 const centers = new Map();
 const sx = d => centers.get(d)[0], sy = d => centers.get(d)[1];
-let brandBox = [0, 0, 0, 0], toggleBoxes = [[0, 0, 0, 0], [0, 0, 0, 0]], toggleUnit = 1;
+let brandBox = [0, 0, 0, 0], alarmBox = [0, 0, 0, 0], countBox = [0, 0, 0, 0], gearBox = [0, 0, 0, 0], presetBox = [0, 0, 0, 0];
+let alarmSwitchRight = 0, alarmRowY = 0, countRowY = 0, gearX = 0, gearY = 0, presetX = 0, presetY = 0;
+const inBox = (b, x, y) => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 
 function readInsets() {
   const cs = getComputedStyle(document.getElementById("safe"));
@@ -261,7 +616,8 @@ function readInsets() {
 }
 
 /* 분 다이얼은 화면 가운데, 시 다이얼은 왼쪽 위 모서리, 초 다이얼은 오른쪽 위 모서리.
-   화면이 정사각형에 가까워 겹치면 540 x 716 세로 배치 사용. */
+   세로 화면은 시/초 다이얼을 분 다이얼 바로 위 좌우에 붙여 세 다이얼 묶음을 세로 가운데에.
+   겹치면 겹치지 않을 만큼 줄이고, 정사각형에 가까워 너무 작아지면 540 x 716 세로 배치. */
 function layout() {
   const dpr = window.devicePixelRatio || 1;
   // 실제 화면에 표시되는 canvas 크기 기준 (iPhone 홈 화면 앱에서 innerHeight 와 다를 수 있음)
@@ -270,60 +626,61 @@ function layout() {
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   readInsets();
-  const aw = W - inset.l - inset.r, ah = H - inset.t - inset.b;   // 노치/홈바 제외 영역
-  const pad = 20, mainR = R_NUM + 20, subR = R_NUM * SUB_SCALE + 12;
+  const aw = W - inset.l - inset.r, ah = H - inset.t - inset.b;   // 노치/홈 바 제외 영역
+  const pad = 24, mainR = R_NUM + 20, subR = R_NUM * SUB_SCALE + 12;
   const mx = inset.l + aw / 2, my = inset.t + ah / 2;
-  const fits = s => Math.hypot(mx - inset.l - (pad + subR) * s, my - inset.t - (pad + subR) * s)
-                    >= (mainR + subR + 10) * s;
+  const fits = s => { const c = (pad + subR) * s; return Math.hypot(aw / 2 - c, ah / 2 - c) >= (mainR + subR + 10) * s; };
   const maxK = Math.min(aw, ah) / (2 * mainR + 2 * pad);
   let kk = maxK;
-  if (!fits(kk)) {               // 겹치면 겹치지 않는 최대 크기로 줄임 (iPad 등)
+  if (!fits(kk)) {               // 겹치면 겹치지 않는 최대 크기를 찾음
     let lo = 0, hi = maxK;
     for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
     kk = lo;
   }
   const sub = (pad + subR) * kk;
-  const hx = inset.l + sub, sxx = W - inset.r - sub, hy = inset.t + sub;
   centers.clear();
   if (kk >= maxK * 0.8 && ah > aw * 1.15) {
-    // 세로 화면: 시/초 다이얼을 분 다이얼 바로 위 좌우에 붙이고, 세 다이얼 묶음을 화면 세로 가운데에 배치
     k = kk;
-    const dx = mx - hx;
+    const dx = aw / 2 - sub;
     const need = (mainR + subR + 10) * kk;                    // 겹치지 않는 최소 중심 거리
     const dy = Math.sqrt(Math.max(0, need * need - dx * dx));
-    const top = -dy - subR * kk, bottom = mainR * kk;        // 분 다이얼 중심 기준 묶음 위/아래
-    const cy = inset.t + ah / 2 - (top + bottom) / 2;        // 묶음 가운데 = 화면 가운데
-    centers.set(dialMin, [mx, cy]); centers.set(dialHour, [hx, cy - dy]); centers.set(dialSec, [sxx, cy - dy]);
+    const top = -dy - subR * kk, bottom = mainR * kk;         // 분 다이얼 중심 기준 묶음 위/아래
+    const cy = inset.t + ah / 2 - (top + bottom) / 2;         // 묶음 가운데 = 화면 가운데
+    centers.set(dialMin, [mx, cy]); centers.set(dialHour, [inset.l + sub, cy - dy]); centers.set(dialSec, [W - inset.r - sub, cy - dy]);
   } else if (kk >= maxK * 0.8) {
-    // 가로 화면: 분 다이얼은 가운데, 시/초 다이얼은 좌우 위 모서리
     k = kk;
-    centers.set(dialMin, [mx, my]); centers.set(dialHour, [hx, hy]); centers.set(dialSec, [sxx, hy]);
+    centers.set(dialMin, [mx, my]); centers.set(dialHour, [inset.l + sub, inset.t + sub]); centers.set(dialSec, [W - inset.r - sub, inset.t + sub]);
   } else {
-    k = Math.min(aw / BASE_W, (ah - 30) / BASE_H) * 0.98;
+    k = Math.min(aw / BASE_W, (ah - 40) / BASE_H) * 0.98;     // 아래 HO TIMER 글자 공간 확보
     const ox = inset.l + (aw - BASE_W * k) / 2, oy = inset.t + (ah - BASE_H * k) / 2 - 10 * k;
     for (const d of DIALS) centers.set(d, [ox + d.bx * k, oy + d.by * k]);
   }
+  u = Math.max(k, 0.87);
+  dirty = true;
   draw();
 }
 
-function clockText() {
+/** 아래 줄 글자 기준선 (iOS 홈 바 위) */
+const bottomBase = () => H - inset.b - (inset.b > 0 ? 10 : 22) * u;
+
+function clockStrings() {
   const n = new Date();
-  const p2 = v => String(v).padStart(2, "0");
+  const wd = (langK ? WEEKDAYS_K : WEEKDAYS_E)[n.getDay()];
+  const y = n.getFullYear(), mo = n.getMonth(), d = n.getDate();
+  const date = langK ? `${y}.${p2(mo + 1)}.${p2(d)} (${wd})` : `${MONTHS_E[mo]} ${d}, ${y} (${wd})`;   // 예: December 18, 2026 (Fri)
   let h12 = n.getHours() % 12; if (h12 === 0) h12 = 12;
-  return {
-    date: `${n.getFullYear()}.${p2(n.getMonth() + 1)}.${p2(n.getDate())} (${"일월화수목금토"[n.getDay()]})`,
-    hm: `${p2(h12)}:${p2(n.getMinutes())}`, ampm: n.getHours() < 12 ? "AM" : "PM",
-    colon: n.getSeconds() % 2 === 0, n,
-  };
+  return { date, hm: `${p2(h12)}:${p2(n.getMinutes())}`, ampm: n.getHours() < 12 ? "AM" : "PM", colon: n.getSeconds() % 2 === 0, n };
 }
 
+function font(size, bold) { ctx.font = `${bold ? "700" : "400"} ${size}px ${FONT}`; }
 function text(s, x, y, size, color, bold = false, align = "center") {
-  ctx.font = `${bold ? "700" : "400"} ${size}px ${FONT}`;
+  font(size, bold);
   ctx.fillStyle = rgb(color);
   ctx.textAlign = align;
   ctx.textBaseline = "middle";
   ctx.fillText(s, x, y);
 }
+const digitAsc = size => ctx.measureText("0").actualBoundingBoxAscent || size * 0.72;
 
 /* 'HH:MM' + 2/3 크기의 'AM/PM' 을 (x, y) 가운데에. colon=false 면 ':' 숨김 */
 function drawTime(hm, ampm, x, y, size, color, colon) {
@@ -332,8 +689,7 @@ function drawTime(hm, ampm, x, y, size, color, colon) {
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "left";
   ctx.font = big;
-  const w1 = ctx.measureText(hm).width;
-  const digitH = ctx.measureText("0").actualBoundingBoxAscent || size * 0.7;
+  const w1 = ctx.measureText(hm).width, digitH = digitAsc(size);
   const [hh, mm] = hm.split(":");
   const whh = ctx.measureText(hh).width, whc = ctx.measureText(hh + ":").width;
   ctx.font = small;
@@ -347,41 +703,163 @@ function drawTime(hm, ampm, x, y, size, color, colon) {
   ctx.fillText(ampm, left + w1 + gap, base);
 }
 
-const polarX = (d, v, r) => sx(d) - r * Math.sin(v * 2 * Math.PI / d.steps);
-const polarY = (d, v, r) => sy(d) - r * Math.cos(v * 2 * Math.PI / d.steps);
+/** value(0~steps)를 타이머 방향 각도로 (0 = 12시) */
+const px = (d, v, r) => sx(d) + dir() * r * Math.sin(v * 2 * Math.PI / d.steps);
+const py = (d, v, r) => sy(d) - r * Math.cos(v * 2 * Math.PI / d.steps);
 
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+const circle = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); };
+function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+
+function draw() {
+  if (!W) return;
+  dirty = false;
+  document.body.style.background = rgb(theme.face);
+  ctx.fillStyle = rgb(theme.face);
+  ctx.fillRect(0, 0, W, H);
+  if (clockMode) drawClock(); else drawTimer();
+  drawBrand();
+  drawToggles();
+  if ((dragging || cfg.digital) && !clockMode) drawSetTime();
+  if (preStart >= 0 && !clockMode) drawPreCount();
+  if (helpVisible && !clockMode) drawHelp();
+}
+
+// ---- 왼쪽 아래 HO TIMER 위에 타이머 시간 "HH:MM:SS" (현재 배색의 글자색/배경색)
+//      다이얼을 돌리는 동안 표시, 디지털 시각 표시가 켜져 있으면 항상 표시 (카운트다운 중엔 남은 시간)
+function drawSetTime() {
+  const total = hours * 3600 + Math.round(minutes * 60);
+  const txt = `${p2(Math.floor(total / 3600))}:${p2(Math.floor(total / 60) % 60)}:${p2(total % 60)}`;
+  const size = Math.max((R_SECTOR - 2) * SUB_SCALE * k * 0.5, 13 * u);   // 시침 길이의 절반 크기
+  font(size, true);
+  const capH = digitAsc(size), padX = capH * 0.45, padY = capH * 0.4;
+  const left = brandBox[0] + 16 * u + padX;                  // HO TIMER 글자 왼쪽 끝에 맞춤
+  const base = brandBox[1] + 16 * u - 15 * u;                // HO TIMER 글자 위
+  const tw = ctx.measureText(txt).width;
+  roundRect(left - padX, base - capH - padY, tw + 2 * padX, capH + 2 * padY, Math.min(padY * 2, (capH + 2 * padY) / 2));
+  ctx.fillStyle = rgb(mix(theme.face, theme.text, 0.08)); ctx.fill();
+  ctx.strokeStyle = rgb(mix(theme.face, theme.text, 0.3)); ctx.lineWidth = k; ctx.stroke();
+  ctx.fillStyle = rgb(theme.text); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(txt, left, base);
+}
+
+// ---- 시작 전 카운트 다운: 날짜/시각이 표시되는 분 다이얼 가운데 원(테두리 안쪽)에 5, 4, 3, 2, 1
+//      원 배경 = 화면 배경색 (카운트 다운 내내 그대로), 숫자 = 분 다이얼 숫자 색, 크기 = 분 다이얼 숫자의 3배
+//      숫자 하나(1초): 0.2초 동안 밝아짐 → 0.6초 켜짐 → 0.2초 동안 어두워짐
+function drawPreCount() {
+  const e = performance.now() - preStart;
+  if (e < 0 || e >= PRE_COUNT * PRE_STEP_MS) return;
+  const n = PRE_COUNT - Math.floor(e / PRE_STEP_MS), inStep = e % PRE_STEP_MS;
+  const a = clamp(inStep < PRE_FADE_MS ? inStep / PRE_FADE_MS
+    : inStep > PRE_STEP_MS - PRE_FADE_MS ? (PRE_STEP_MS - inStep) / PRE_FADE_MS : 1, 0, 1);
+  const cx = sx(dialMin), cy = sy(dialMin) - k, r = R_KNOB * k * 0.9;   // drawKnob 의 안쪽 원과 같은 위치/크기
+  ctx.fillStyle = rgb(theme.face);
+  circle(cx, cy, r); ctx.fill();                                        // 날짜/시각 가리기
+  let size = dialMin.font * 3 * k;
+  font(size, true);
+  let asc = digitAsc(size);
+  if (asc > r * 1.5) { size *= r * 1.5 / asc; asc = r * 1.5; font(size, true); }   // 원 안에 들어가게
+  ctx.fillStyle = rgb(mix(theme.face, theme.text, a));                  // 배경색 → 분 다이얼 숫자 색
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(String(n), cx, cy + asc / 2);
+}
+
+// ---- 최초 실행 도움말 풍선
+function drawHelp() {
+  ctx.fillStyle = "rgba(0,0,0,0.35)";                    // 화면을 살짝 어둡게
+  ctx.fillRect(0, 0, W, H);
+  const hp = (d, v, f) => [px(d, v, R_SECTOR * d.scale * f * k), py(d, v, R_SECTOR * d.scale * f * k)];   // 바늘 위의 한 점
+
+  const [mx, my] = hp(dialMin, minutes, 0.82);
+  bubble("Drag to adjust minutes", mx, my, mx >= sx(dialMin) - 1 ? "R" : "A", mx + 18 * k, my);
+
+  // 시/초: 다이얼 위에 자리가 있으면 위에, 없으면(가로 화면 모서리) 아래에
+  const subOut = (R_NUM * SUB_SCALE + 14) * k;
+  const subBubble = (d, v, msg) => {
+    const [tx, ty] = hp(d, v, 0.6);
+    if (sy(d) - subOut - 40 * k > inset.t) bubble(msg, tx, ty, "A", sx(d), sy(d) - subOut);
+    else bubble(msg, tx, ty, "B", sx(d), sy(d) + subOut);
+  };
+  subBubble(dialHour, hours, "Drag to adjust hours");
+  subBubble(dialSec, seconds(), "Drag to adjust seconds");
+
+  const cx = sx(dialMin), cy = sy(dialMin);
+  bubble("Touch to change modes", cx, cy + R_KNOB * 0.75 * k, "B", cx, cy + (R_KNOB + 16) * k);
+  bubble("Press and hold to reset the time", cx + R_KNOB * 0.45 * k, cy - R_KNOB * 0.62 * k, "A", cx, cy - (R_KNOB + 12) * k);
+
+  const bcx = (brandBox[0] + brandBox[2]) / 2;
+  bubble("Click to change colors", bcx, brandBox[1] + 16 * u + 3 * u, "A", bcx, brandBox[1] + 4 * u);
+
+  const iconX = alarmSwitchRight - (TOGGLE_W + 16) * u;
+  bubble("Alarm On/Off", iconX - 10 * u, alarmRowY, "L", iconX - 24 * u, alarmRowY);
+  bubble(L("타이머 시작전 카운트 다운", "Countdown before start"), iconX - 11 * u, countRowY, "L", iconX - 24 * u, countRowY);
+  bubble("Settings", gearX - 9 * u, gearY, "L", gearX - 24 * u, gearY);
+  bubble("Timer presets", presetX, presetY - 9 * u, "A", presetX, alarmRowY - 14 * u);
+}
+
+/* 말풍선. (tx, ty) = 꼬리가 가리키는 곳, (ax, ay) = 풍선 기준점
+   R: 풍선 왼쪽 가운데 = 기준점, L: 오른쪽 가운데, B: 위 가운데, A: 아래 가운데. 화면 밖으로 나가지 않게 조정. */
+function bubble(msg, tx, ty, side, ax, ay) {
+  const s = Math.max(k, 0.85);
+  font(13 * s, true);
+  const tw = ctx.measureText(msg).width, bw = tw + 20 * s, bh = 29 * s;
+  let l = side === "R" ? ax : side === "L" ? ax - bw : ax - bw / 2;
+  let t = side === "R" || side === "L" ? ay - bh / 2 : side === "B" ? ay : ay - bh;
+  const m = 6 * s;
+  l = clamp(l, inset.l + m, Math.max(inset.l + m, W - inset.r - m - bw));
+  t = clamp(t, inset.t + m, Math.max(inset.t + m, H - inset.b - m - bh));
+  const rr = 8 * s, hw = 6 * s;
+  ctx.beginPath();                                        // 꼬리 (풍선 가장자리 → 가리키는 곳)
+  if (side === "R" || side === "L") {
+    const ex = side === "R" ? l + 1 : l + bw - 1, by = clamp(ty, t + rr + hw, t + bh - rr - hw);
+    ctx.moveTo(ex, by - hw); ctx.lineTo(tx, ty); ctx.lineTo(ex, by + hw);
+  } else {
+    const ey = side === "B" ? t + 1 : t + bh - 1, bx = clamp(tx, l + rr + hw, l + bw - rr - hw);
+    ctx.moveTo(bx - hw, ey); ctx.lineTo(tx, ty); ctx.lineTo(bx + hw, ey);
+  }
+  ctx.closePath();
+  ctx.fillStyle = rgb(HELP_BG); ctx.fill();
+  roundRect(l, t, bw, bh, rr); ctx.fill();
+  circle(tx, ty, 3.5 * s);                                // 가리키는 곳 표시
+  ctx.fillStyle = "#fff"; ctx.fill();
+  ctx.strokeStyle = rgb(HELP_BG); ctx.lineWidth = 1.5 * s; ctx.stroke();
+  text(msg, l + bw / 2, t + bh / 2, 13 * s, [255, 255, 255], true);
+}
+
+/** 다이얼의 눈금과 숫자 */
 function drawDialFace(d) {
-  const sc = d.scale, ts = sc >= 1 ? 1 : sc * 1.35;
+  const sc = d.scale, ts = sc >= 1 ? 1 : sc * 1.35;     // 작은 다이얼은 눈금을 조금 굵고 길게
   const rIn = (R_SECTOR * sc + 3 * ts) * k;
   ctx.strokeStyle = rgb(theme.text);
   ctx.lineCap = "butt";
   for (const [v, major] of d.ticks) {
     ctx.lineWidth = Math.max(1, (major ? 3 : 1.6) * ts * k);
     const r2 = (R_SECTOR * sc + (major ? 19 : 11) * ts) * k;
-    ctx.beginPath();
-    ctx.moveTo(polarX(d, v, rIn), polarY(d, v, rIn));
-    ctx.lineTo(polarX(d, v, r2), polarY(d, v, r2));
-    ctx.stroke();
+    line(px(d, v, rIn), py(d, v, rIn), px(d, v, r2), py(d, v, r2));
   }
   const rn = R_NUM * sc * k;
-  for (const [v, label] of d.labels) text(label, polarX(d, v, rn), polarY(d, v, rn), d.font * k, theme.text);
+  for (const [v, label] of d.labels) text(label, px(d, v, rn), py(d, v, rn), d.font * k, theme.text);
 }
 
+/** 남은 시간 부채꼴(12시에서 타이머 방향) + 바늘. value 는 0~steps */
 function drawSectorHand(d, value, pulse) {
   const { face, remain } = theme;
   const sc = d.scale, cx = sx(d), cy = sy(d), r = R_SECTOR * sc * k;
   const ang = value * 2 * Math.PI / d.steps;
   if (pulse != null || value >= d.steps) {
-    ctx.fillStyle = rgb(pulse != null ? mix(face, remain, pulse) : remain);
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = rgb(pulse != null ? mix(face, remain, pulse) : remain);    // 알람: 밝아졌다 어두워졌다
+    circle(cx, cy, r); ctx.fill();
   } else if (value > 0) {
     ctx.fillStyle = rgb(remain);
     ctx.beginPath(); ctx.moveTo(cx, cy);
-    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 - ang, true);   // 반시계 방향
+    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + dir() * ang, dir() < 0);
     ctx.closePath(); ctx.fill();
   }
-  // 바늘
-  const ux = -Math.sin(ang), uy = -Math.cos(ang), nx = -uy, ny = ux;
+  const ux = dir() * Math.sin(ang), uy = -Math.cos(ang), nx = -uy, ny = ux;
   const len = (R_SECTOR - 2) * sc * k, so = Math.max(sc, 0.5), w = 4.5 * so * k;
   const hand = (ox, oy) => {
     ctx.beginPath();
@@ -392,13 +870,13 @@ function drawSectorHand(d, value, pulse) {
     ctx.closePath();
   };
   hand(2 * so * k, 3 * so * k);
-  ctx.fillStyle = rgb(shade(value === 0 && pulse == null ? face : remain, 0.6));
-  ctx.fill();
+  ctx.fillStyle = rgb(shade(value === 0 && pulse == null ? face : remain, 0.6)); ctx.fill();
   hand(0, 0);
   ctx.fillStyle = "rgb(250,250,250)"; ctx.fill();
   ctx.strokeStyle = "rgb(170,172,176)"; ctx.lineWidth = k; ctx.stroke();
 }
 
+/** 가운데 원 (그림자 + 배경색/글자색 = 현재 배색) */
 function drawKnob(cx, cy, rk, off) {
   const { face, text: tc } = theme;
   const gx = cx + off * k, gy = cy + off * 1.3 * k, gr = rk + 9 * k;
@@ -406,10 +884,10 @@ function drawKnob(cx, cy, rk, off) {
   g.addColorStop(0, "rgba(0,0,0,0.27)");
   g.addColorStop(Math.max(0, (rk - 4 * k) / gr), "rgba(0,0,0,0.27)");
   g.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = rgb(shade(face, 0.9)); ctx.beginPath(); ctx.arc(cx, cy, rk, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = g; circle(gx, gy, gr); ctx.fill();
+  ctx.fillStyle = rgb(shade(face, 0.9)); circle(cx, cy, rk); ctx.fill();
   ctx.strokeStyle = rgb(mix(face, tc, 0.25)); ctx.lineWidth = k; ctx.stroke();
-  ctx.fillStyle = rgb(face); ctx.beginPath(); ctx.arc(cx, cy - k, rk * 0.9, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = rgb(face); circle(cx, cy - k, rk * 0.9); ctx.fill();
 }
 
 function drawTimer() {
@@ -427,273 +905,596 @@ function drawTimer() {
   drawKnob(sx(dialSec), sy(dialSec), R_KNOB_SUB * k, 2);
   text(String(hours), sx(dialHour), sy(dialHour), 15 * k, theme.text, true);
   text(String(seconds()), sx(dialSec), sy(dialSec), 15 * k, theme.text, true);
-  const ct = clockText();
-  lastClock = ct.date + ct.hm + ct.ampm + ct.colon;
-  const cx = sx(dialMin), cy = sy(dialMin);
-  text(ct.date, cx, cy - 11 * k, 13 * k, mix(theme.text, theme.face, 0.2), true);   // 날짜는 굵게
+  // 분 다이얼 가운데 원 안의 날짜 / 시각
+  const ct = clockStrings(), cx = sx(dialMin), cy = sy(dialMin);
+  let ds = 13 * k;
+  font(ds, true);
+  const maxW = R_KNOB * 0.9 * 2 * 0.86 * k, dw = ctx.measureText(ct.date).width;   // 원 안에 들어가는 폭
+  if (dw > maxW) ds = ds * maxW / dw;
+  text(ct.date, cx, cy - 11 * k, ds, mix(theme.text, theme.face, 0.2), true);
   drawTime(ct.hm, ct.ampm, cx, cy + 12 * k, 19 * k, theme.text, ct.colon);
 }
 
-// ---- 시계 모드
+// ---- 시계 모드 (위: 날짜 + 큰 시각, 아래: 지난달 / 이번달 / 다음달)
 function drawClock() {
-  const ct = clockText(), n = ct.n;
-  lastClock = ct.date + ct.hm + ct.ampm + ct.colon;
-  const aw = W - inset.l - inset.r, ah = H - inset.t - inset.b, mx = inset.l + aw / 2, top0 = inset.t;
-  // 위쪽(36%): 날짜 + 큰 시각, 아래쪽(64%): 달력  (달력 공간을 넓혀 글자를 크게)
-  const topFrac = 0.36;
-  const timeSize = Math.min(aw * 0.85 / 4.6, ah * topFrac * 0.5);
+  const ct = clockStrings(), n = ct.n;
+  const ox = inset.l, oy = inset.t, w = W - inset.l - inset.r, h = H - inset.t - inset.b;
+  const portrait = h > w * 1.25, rowF = 0.92, rows = 8;
+  // 오른쪽 아래 알람·카운트 다운 스위치 + 톱니바퀴 / HO TIMER 공간 제외
+  let bottom = bottomBase() - (5.5 + 2 * TOGGLE_GAP + TOGGLE_H / 2 + 8) * u - oy;
+  const oldH = bottom - h * 0.5;
+  const hCoef = portrait ? rows * rowF * (1 + 2 / 3) + 0.8 : rows * rowF;   // 달력 전체 높이 = b * hCoef
+  const wMax = portrait ? w * 0.94 / (14 * 2 / 3 + 0.6) : w * 0.94 / (7 + 14 * 2 / 3 + 1);
+  const b0 = Math.min(wMax, oldH * 0.95 / hCoef);
+  let b = Math.min(b0 * 1.5, wMax, (bottom - h * 0.22) / (hCoef + 0.3));
+  // 가로 화면에서 달력이 아래 스위치와 겹치지 않으면 달력을 화면 아래쪽까지 내려 위쪽 공간을 넓힘
+  if (!portrait && w / 2 - (7 + 14 * 2 / 3 + 1) * b / 2 > 110 * u) bottom = h - 20 * u;
+  b = Math.min(b, (bottom - h * 0.22) / (hCoef + 0.3));
+  const areaTop = bottom - b * (hCoef + 0.3);                // 달력 시작 (위쪽은 날짜 + 시각)
+
+  const timeSize = Math.min(w * 0.85 / 4.6, areaTop / 1.9);
   const y = n.getFullYear(), mo = n.getMonth() + 1, d = n.getDate(), wd = n.getDay();
   const dcol = (wd === 0 || isHoliday(y, mo, d)) ? theme.sun : wd === 6 ? theme.sat : theme.text;
-  const timeY = top0 + ah * topFrac * 0.6;
-  text(ct.date, mx, timeY - timeSize * 0.85, timeSize * 0.27, dcol);
-  drawTime(ct.hm, ct.ampm, mx, timeY, timeSize, theme.text, ct.colon);
+  const timeY = oy + areaTop / 2 + timeSize * 0.31;           // 날짜~시각 묶음의 가운데 = 위쪽 공간 가운데
+  text(ct.date, ox + w / 2, timeY - timeSize * 0.85, timeSize * 0.27, dcol);
+  drawTime(ct.hm, ct.ampm, ox + w / 2, timeY, timeSize, theme.text, ct.colon);
 
   const prev = new Date(y, mo - 2, 1), next = new Date(y, mo, 1);
-  const areaTop = top0 + ah * topFrac, areaH = ah * (1 - topFrac) - Math.max(30 * k, 52), rowF = 0.92, rows = 8;
-  if (ah > aw * 1.25) {          // 세로 화면: 위에 이번달, 아래에 지난달·다음달
-    const b = Math.min(aw * 0.97 / (14.4 * 2 / 3), areaH * 0.97 / (rows * rowF * (1 + 2 / 3) + 0.5));
-    const s = b * 2 / 3, gap = b * 0.5, total = rows * rowF * b + gap + rows * rowF * s;
-    const top = areaTop + (areaH - total) / 2;
+  const areaH = bottom - areaTop, mx = ox + w / 2;
+  if (portrait) {                // 세로 화면: 위에 이번달, 아래에 지난달·다음달
+    const s = b * 2 / 3, gap = b * 0.8, total = rows * rowF * b + gap + rows * rowF * s;
+    const top = oy + areaTop + (areaH - total) / 2;
     drawMonth(y, mo, mx - 3.5 * b, top, b, d);
-    const sTop = top + rows * rowF * b + gap, sGap = s * 0.4, x0 = mx - (14 * s + sGap) / 2;
+    const sTop = top + rows * rowF * b + gap, sGap = b * 0.6, x0 = mx - (14 * s + sGap) / 2;
     drawMonth(prev.getFullYear(), prev.getMonth() + 1, x0, sTop, s, -1);
     drawMonth(next.getFullYear(), next.getMonth() + 1, x0 + 7 * s + sGap, sTop, s, -1);
-  } else {                       // 가로 화면: 지난달 | 이번달 | 다음달
-    const b = Math.min(aw * 0.97 / (7 + 14 * 2 / 3 + 0.8), areaH * 0.97 / (rows * rowF));
-    const s = b * 2 / 3, gap = b * 0.4, total = 7 * b + 14 * s + 2 * gap;
-    const x0 = mx - total / 2, midY = areaTop + areaH / 2;
+  } else {                       // 가로/정사각 화면: 지난달 | 이번달 | 다음달
+    const s = b * 2 / 3, gap = b * 0.5, total = 7 * b + 14 * s + 2 * gap;
+    const x0 = mx - total / 2, midY = oy + areaTop + areaH / 2;
     drawMonth(prev.getFullYear(), prev.getMonth() + 1, x0, midY - rows * rowF * s / 2, s, -1);
     drawMonth(y, mo, x0 + 7 * s + gap, midY - rows * rowF * b / 2, b, d);
     drawMonth(next.getFullYear(), next.getMonth() + 1, x0 + 7 * s + gap + 7 * b + gap, midY - rows * rowF * s / 2, s, -1);
   }
 }
 
+/** 달력 한 달. x/top = 왼쪽 위, cell = 칸 크기, today = 오늘 날짜(-1 이면 표시 안 함) */
 function drawMonth(year, month, x, top, cell, today) {
   const tc = theme.text, face = theme.face, rowH = cell * 0.92;
-  // 글자 크기: 칸 대비 비율을 키움 (제목 0.72, 요일 0.58, 날짜 0.7)
-  text(`${year}년 ${month}월`, x + cell * 3.5, top + rowH * 0.5, cell * 0.72, tc, true);
+  text(langK ? `${year}년 ${month}월` : `${MONTHS_E[month - 1]} ${year}`, x + cell * 3.5, top + rowH * 0.5, cell * 0.62, tc, true);
+  const head = langK ? WEEKDAYS_K : WEEKDAYS_E;
   for (let i = 0; i < 7; i++) {
     const col = i === 0 ? theme.sun : i === 6 ? theme.sat : mix(tc, face, 0.3);
-    text("일월화수목금토"[i], x + cell * (i + 0.5), top + rowH * 1.5, cell * 0.58, col);
+    text(head[i], x + cell * (i + 0.5), top + rowH * 1.5, cell * (langK ? 0.46 : 0.36), col);   // 영문 3글자는 조금 작게
   }
   ctx.strokeStyle = rgb(mix(tc, face, 0.7)); ctx.lineWidth = Math.max(1, cell * 0.03);
-  ctx.beginPath(); ctx.moveTo(x + cell * 0.15, top + rowH * 2.05); ctx.lineTo(x + cell * 6.85, top + rowH * 2.05); ctx.stroke();
+  line(x + cell * 0.15, top + rowH * 2.05, x + cell * 6.85, top + rowH * 2.05);
   const startCol = new Date(year, month - 1, 1).getDay();
   const days = new Date(year, month, 0).getDate();
   for (let day = 1; day <= days; day++) {
     const idx = startCol + day - 1, c = idx % 7, r = Math.floor(idx / 7);
-    const px = x + cell * (c + 0.5), py = top + rowH * (r + 2.6);
+    const cx = x + cell * (c + 0.5), cy = top + rowH * (r + 2.6);
     const col = (c === 0 || isHoliday(year, month, day)) ? theme.sun : c === 6 ? theme.sat : tc;
-    if (day === today) {
+    if (day === today) {                       // 오늘 표시
       ctx.strokeStyle = rgb(tc); ctx.lineWidth = Math.max(1, cell * 0.07);
-      ctx.beginPath(); ctx.arc(px, py, cell * 0.48, 0, Math.PI * 2); ctx.stroke();
+      circle(cx, cy, cell * 0.43); ctx.stroke();
     }
-    text(String(day), px, py, cell * 0.7, col, day === today);
+    text(String(day), cx, cy, cell * 0.52, col, day === today);
   }
 }
 
-// ---- 오른쪽 아래 "HO TIMER"
+// ---- 왼쪽 아래 "HO TIMER"
 function drawBrand() {
-  // iOS 홈 바(아래쪽 제스처 영역)에서 떨어지도록 조금 위에 그리고, 누르는 영역을 넉넉하게(44pt 이상)
-  const bs = Math.max(15 * k, 13), right = W - inset.r - Math.max(20 * k, 18);
-  const base = H - inset.b - Math.max(18 * k, 30);
-  ctx.textBaseline = "alphabetic"; ctx.textAlign = "right";
-  ctx.font = `700 ${bs}px ${FONT}`; ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.2));
-  ctx.fillText("TIMER", right, base);
-  const wb = ctx.measureText("TIMER").width;
-  ctx.font = `400 ${bs}px ${FONT}`; ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.45));
-  ctx.fillText("HO", right - wb - 5 * k, base);
-  const wl = ctx.measureText("HO").width, pad = Math.max(16 * k, 18);
-  brandBox = [right - wb - 5 * k - wl - pad, base - bs - pad, right + pad, base + pad];
+  const bs = 15 * u, left = inset.l + 24 * u, base = bottomBase();
+  ctx.textBaseline = "alphabetic"; ctx.textAlign = "left";
+  font(bs, false); ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.45));
+  ctx.fillText("HO", left, base);
+  const wl = ctx.measureText("HO").width;
+  font(bs, true); ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.2));
+  ctx.fillText("TIMER", left + wl + 5 * u, base);
+  const wb = ctx.measureText("TIMER").width, pad = 16 * u;   // 손가락 터치 여유
+  brandBox = [left - pad, base - bs - pad, left + wl + 5 * u + wb + pad, base + pad];
 }
 
-// ---- 왼쪽 아래 스위치 2개: 위 = 알람 소리(종), 아래 = 상시 화면(S 화면) - 아래 줄은 HO TIMER 글자와 같은 높이
+// ---- 오른쪽 아래: 알람 소리(종) 스위치, 그 아래 카운트 다운(5s) 스위치, 그 아래 설정(톱니바퀴) + 타이머 종류(목록)
 function drawToggles() {
-  const u = Math.max(15 * k, 13) / 15;                     // HO TIMER 글자 크기 기준 배율
-  toggleUnit = u;
-  const base = H - inset.b - Math.max(18 * k, 30);
-  const by = base - 5.5 * u, gap = TOGGLE_GAP * u, r = TOGGLE_H * u / 2;
-  const pad = Math.max(16 * k, 18);                        // 손가락 터치 여유
-  drawToggleRow(0, by - gap, by - gap - r - pad, by - gap / 2);
-  drawToggleRow(1, by, by - gap / 2, by + r + pad);
+  const by = bottomBase() - 5.5 * u, gap = TOGGLE_GAP * u, r = TOGGLE_H * u / 2, pad = 16 * u;
+  drawAlarmRow(by - 2 * gap, by - 2 * gap - r - pad, by - 1.5 * gap);
+  drawCountRow(by - gap, by - 1.5 * gap, by - gap / 2);
+  drawGear(by, by - gap / 2, by + r + pad);
+  drawPresetIcon(by, by - gap / 2, by + r + pad);
 }
-function drawToggleRow(which, by, top, bottom) {
-  const { face, text: tc } = theme, u = toggleUnit, pos = togglePos[which];
-  const bx = inset.l + Math.max(20 * k, 18) + 8 * u;
-  const on = pos >= 0.5, col = rgb(mix(tc, face, on ? 0.2 : 0.45));
+const iconColX = () => W - inset.r - (24 + TOGGLE_W + 16) * u;   // 종 / 5s / 톱니바퀴 아이콘 x
+
+function drawOffSlash(bx, by, col) {               // 꺼짐: / 표시
+  const X = v => bx + v * u, Y = v => by + v * u;
+  ctx.lineCap = "butt";
+  ctx.strokeStyle = rgb(theme.face); ctx.lineWidth = 4.5 * u; line(X(-8.5), Y(9), X(8.5), Y(-9.5));
+  ctx.strokeStyle = col; ctx.lineWidth = 1.8 * u; line(X(-8.5), Y(9), X(8.5), Y(-9.5));
+}
+
+/** 종 아이콘 + 슬라이드 스위치 */
+function drawAlarmRow(by, top, bottom) {
+  const on = alarmPos >= 0.5, bx = iconColX(), col = rgb(mix(theme.text, theme.face, on ? 0.2 : 0.45));
   const X = v => bx + v * u, Y = v => by + v * u;
   ctx.fillStyle = col;
-  if (which === 0) {
-    // 종
-    ctx.beginPath(); ctx.arc(X(0), Y(-7.6), 1.4 * u, 0, Math.PI * 2); ctx.fill();        // 위 꼭지
-    ctx.beginPath(); ctx.ellipse(X(0), Y(-2), 5 * u, 5 * u, 0, Math.PI, 0); ctx.fill();  // 둥근 윗부분
-    ctx.beginPath(); ctx.moveTo(X(-5), Y(-2.1)); ctx.lineTo(X(5), Y(-2.1));
-    ctx.lineTo(X(6.6), Y(4)); ctx.lineTo(X(-6.6), Y(4)); ctx.closePath(); ctx.fill();    // 몸통
-    roundRect(X(-8), Y(3.5), 16 * u, 2.1 * u, 1 * u); ctx.fill();                       // 테두리
-    ctx.beginPath(); ctx.arc(X(0), Y(4.6), 2.2 * u, 0, Math.PI); ctx.fill();            // 추
-  } else {
-    // 화면 + S
-    ctx.strokeStyle = col; ctx.lineWidth = 1.6 * u;
-    roundRect(X(-8), Y(-8), 16 * u, 12.5 * u, 1.8 * u); ctx.stroke();                   // 화면 테두리
-    ctx.fillRect(X(-0.9), Y(4.5), 1.8 * u, 2.5 * u);                                    // 받침 기둥
-    roundRect(X(-4.5), Y(6.6), 9 * u, 1.8 * u, 0.9 * u); ctx.fill();                    // 받침
-    ctx.font = `700 ${9.5 * u}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    const m = ctx.measureText("S"), asc = m.actualBoundingBoxAscent || 9.5 * u * 0.72;
-    ctx.fillText("S", X(0), Y(-1.75) + asc / 2);
-  }
-  if (!on) {                                                                           // 꺼짐: / 표시
-    ctx.lineCap = "butt";
-    ctx.strokeStyle = rgb(face); ctx.lineWidth = 4.5 * u;
-    ctx.beginPath(); ctx.moveTo(X(-8.5), Y(9)); ctx.lineTo(X(8.5), Y(-9.5)); ctx.stroke();
-    ctx.strokeStyle = col; ctx.lineWidth = 1.8 * u;
-    ctx.beginPath(); ctx.moveTo(X(-8.5), Y(9)); ctx.lineTo(X(8.5), Y(-9.5)); ctx.stroke();
-  }
-  // 스위치
-  const tx = bx + 16 * u, tw = TOGGLE_W * u, th = TOGGLE_H * u, r = th / 2;
-  const offCol = mix(tc, face, 0.7);
+  circle(X(0), Y(-7.6), 1.4 * u); ctx.fill();                                          // 위 꼭지
+  ctx.beginPath(); ctx.arc(X(0), Y(-2), 5 * u, Math.PI, 0); ctx.fill();                // 둥근 윗부분
+  ctx.beginPath(); ctx.moveTo(X(-5), Y(-2.1)); ctx.lineTo(X(5), Y(-2.1));
+  ctx.lineTo(X(6.6), Y(4)); ctx.lineTo(X(-6.6), Y(4)); ctx.closePath(); ctx.fill();    // 몸통
+  roundRect(X(-8), Y(3.5), 16 * u, 2.1 * u, 1 * u); ctx.fill();                       // 테두리
+  ctx.beginPath(); ctx.arc(X(0), Y(4.6), 2.2 * u, 0, Math.PI); ctx.fill();            // 추
+  if (!on) drawOffSlash(bx, by, col);
+  const tx = bx + 16 * u;
+  drawSwitch(tx, by, alarmPos);
+  alarmBox = [bx - 25 * u, top, tx + TOGGLE_W * u + 16 * u, bottom];
+  alarmSwitchRight = tx + TOGGLE_W * u;
+  alarmRowY = by;
+}
+
+/** '5s' 아이콘 + 슬라이드 스위치: 켜면 타이머 시작 전 5초 카운트 다운 (알람 스위치 바로 아래) */
+function drawCountRow(by, top, bottom) {
+  const on = countPos >= 0.5, bx = iconColX(), col = rgb(mix(theme.text, theme.face, on ? 0.2 : 0.45));
+  ctx.strokeStyle = col; ctx.lineWidth = 1.6 * u;
+  circle(bx, by, 9.2 * u); ctx.stroke();                                               // 둥근 테두리
+  font(10 * u, true);
+  ctx.fillStyle = col; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillText("5s", bx, by + digitAsc(10 * u) / 2);
+  if (!on) drawOffSlash(bx, by, col);
+  const tx = bx + 16 * u;
+  drawSwitch(tx, by, countPos);
+  countBox = [bx - 25 * u, top, tx + TOGGLE_W * u + 16 * u, bottom];
+  countRowY = by;
+}
+
+/** 슬라이드 스위치 (tx = 왼쪽 끝, by = 세로 가운데, pos = 손잡이 위치 0 ~ 1) */
+function drawSwitch(tx, by, pos) {
+  const tw = TOGGLE_W * u, th = TOGGLE_H * u, r = th / 2, offCol = mix(theme.text, theme.face, 0.7);
   ctx.fillStyle = rgb(mix(offCol, TOGGLE_ON, pos));
   roundRect(tx, by - r, tw, th, r); ctx.fill();
   const kx = tx + r + pos * (tw - th), kr = r - 2 * u;
-  ctx.fillStyle = rgb(shade(offCol, 0.75));
-  ctx.beginPath(); ctx.arc(kx + 0.5 * u, by + u, kr, 0, Math.PI * 2); ctx.fill();      // 손잡이 그림자
-  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(kx, by, kr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = rgb(shade(offCol, 0.75)); circle(kx + 0.5 * u, by + u, kr); ctx.fill();   // 손잡이 그림자
+  ctx.fillStyle = "#fff"; circle(kx, by, kr); ctx.fill();
   ctx.strokeStyle = "rgb(200,200,200)"; ctx.lineWidth = 0.6 * u; ctx.stroke();
-  const pad = Math.max(16 * k, 18);
-  toggleBoxes[which] = [bx - 9 * u - pad, top, tx + tw + pad, bottom];
-}
-function roundRect(x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
 }
 
-function draw() {
-  if (!W) return;
-  document.body.style.background = rgb(theme.face);
-  ctx.fillStyle = rgb(theme.face);
-  ctx.fillRect(0, 0, W, H);
-  if (clockMode) drawClock(); else drawTimer();
-  drawBrand();
-  drawToggles();
+/** 설정 톱니바퀴 (카운트 다운 아이콘 바로 아래) */
+function drawGear(by, top, bottom) {
+  const cx = iconColX(), teeth = 8, rOut = 9.5 * u, rIn = 7.2 * u;
+  ctx.beginPath();
+  for (let i = 0; i < teeth * 4; i++) {                  // 이빨 하나 = 바깥 2점 + 안쪽 2점
+    const a = (i * 360 / (teeth * 4) - 90 + 360 / (teeth * 8)) * Math.PI / 180;
+    const rr = i % 4 < 2 ? rOut : rIn;
+    const x = cx + rr * Math.cos(a), y = by + rr * Math.sin(a);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = rgb(mix(theme.text, theme.face, 0.2)); ctx.fill();
+  ctx.fillStyle = rgb(theme.face); circle(cx, by, 3.3 * u); ctx.fill();   // 가운데 구멍
+  gearX = cx; gearY = by;
+  gearBox = [cx - 25 * u, top, cx + 17 * u, bottom];
+}
+
+/** 타이머 종류(사전 설정) 아이콘: 목록 모양, 톱니바퀴 오른쪽 */
+function drawPresetIcon(by, top, bottom) {
+  const cx = W - inset.r - (24 + TOGGLE_W / 2) * u, col = rgb(mix(theme.text, theme.face, 0.2));
+  ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 2.2 * u; ctx.lineCap = "round";
+  for (const dy of [-6, 0, 6]) {
+    circle(cx - 7 * u, by + dy * u, 1.6 * u); ctx.fill();
+    line(cx - 3 * u, by + dy * u, cx + 8.5 * u, by + dy * u);
+  }
+  ctx.lineCap = "butt";
+  presetX = cx; presetY = by;
+  presetBox = [cx - 17 * u, top, cx + 30 * u, bottom];
+}
+
+function setAlarm(on) {
+  alarmPos = on ? 1 : 0;
+  cfg.sound = on; saveCfg();
+  if (!on) stopSound();
+  dirty = true;
+}
+function setCount(on) {
+  countPos = on ? 1 : 0;
+  if (on !== cfg.precount) {
+    cfg.precount = on; saveCfg();
+    if (!on && preStart >= 0) { cancelPreCount(); startNow(); }   // 카운트 다운 중에 끄면 바로 시작
+  }
+  dirty = true;
 }
 
 // ================================================================ 터치 / 마우스
 const dist = (x, y, d) => Math.hypot(x - sx(d), y - sy(d));
 const inMinDial = (x, y) => dist(x, y, dialMin) <= (R_SECTOR + 19 + 24) * k;
 const inHourDial = (x, y) => dist(x, y, dialHour) <= (R_NUM * SUB_SCALE + 18) * k;
+const inSecDial = (x, y) => dist(x, y, dialSec) <= (R_NUM * SUB_SCALE + 18) * k;
 const inKnob = (x, y) => dist(x, y, dialMin) <= R_KNOB * k;
-// HO TIMER 글자 왼쪽 위 ~ 화면 오른쪽 아래 모서리까지 전부 누름 영역
-const inBrand = (x, y) => x >= brandBox[0] && y >= brandBox[1];
-const toggleAt = (x, y) => toggleBoxes.findIndex(b => x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]);
-// 터치 좌표를 canvas 기준 좌표로 변환
-function pos(e) {
+function pos(e) {                         // 터치 좌표를 canvas 기준 좌표로 변환
   const r = canvas.getBoundingClientRect();
   return [e.clientX - r.left, e.clientY - r.top];
 }
+/** 다이얼 중심 기준 12시에서 타이머 방향(반시계/시계)으로 잰 각도 (0~360) */
 function ccwDeg(x, y, d) {
-  let a = -Math.atan2(x - sx(d), -(y - sy(d))) * 180 / Math.PI % 360;
+  let a = dir() * Math.atan2(x - sx(d), -(y - sy(d))) * 180 / Math.PI % 360;
   return a < 0 ? a + 360 : a;
 }
 const angleMinutes = (x, y) => Math.round(ccwDeg(x, y, dialMin) / 6) % 60;   // 1분 단위
-const angleHours = (x, y) => Math.round(ccwDeg(x, y, dialHour) / 90) % 4;    // 1시간 단위
+const angleHours = (x, y) => Math.round(ccwDeg(x, y, dialHour) / 30) % 12;   // 1시간 단위 (0~11)
+const angleSeconds = (x, y) => Math.round(ccwDeg(x, y, dialSec) / 6) % 60;   // 1초 단위
 
-function dragTo(x, y) {
-  let m = angleMinutes(x, y);
-  const prev = minutes, near0 = prev < 1, near60 = prev > MAX_MIN - 1;
-  if (wrapFree && (near0 || near60)) {
-    // 드래그 시작이 0/60 이면 시계·반시계 어느 방향으로든 돌릴 수 있음
-    if (m === 0) m = near0 ? 0 : MAX_MIN;
-  } else if (m === 0 && prev > 30) m = MAX_MIN;                 // 0/60 경계 처리
-  else if (Math.abs(m - prev) > 30) m = prev <= 30 ? 0 : MAX_MIN;
-  if (m > 0 && m < MAX_MIN) wrapFree = false;                   // 한 번 움직이기 시작하면 방향 고정
-  setValues(hours, m);
+/** 시각이 표시된 가운데 원을 누른 채로 있으면 시간 초기화 (0:00:00, 타이머 정지) */
+function armHold() {
+  holdFired = false;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => {
+    if (!pressKnob) return;
+    holdFired = true;
+    cancelPreCount();
+    endAt = 0;
+    setValues(0, 0);
+    save();
+    if (navigator.vibrate) navigator.vibrate(30);
+    dirty = true;
+  }, HOLD_MS);
 }
-function beginDrag(d) {          // 카운트다운을 멈추고 현재 남은 시간을 다이얼 값으로
+const cancelHold = () => clearTimeout(holdTimer);
+
+/** 드래그 시작: 카운트다운을 멈추고 현재 남은 시간을 다이얼 값으로 */
+function beginDrag(d) {
   if (endAt !== 0) setRemaining(remainingSec());
+  cancelPreCount();                // 카운트 다운 중이면 취소 (놓으면 다시 시작)
   dragging = d;
-  wrapFree = true;
   endAt = 0;
+  dirty = true;
 }
 
 canvas.addEventListener("pointerdown", e => {
   e.preventDefault();
   unlockAudio();
   const [x, y] = pos(e);
-  pressKnob = false; togglePress = -1;
-  if (stopAlarm()) return draw();                // 알람 중이면 탭은 해제만
-  const ti = toggleAt(x, y);
-  if (ti >= 0) {                                 // 알람 / 상시 화면 스위치: 밀거나 탭
-    canvas.setPointerCapture(e.pointerId);
-    togglePress = ti; toggleMoved = false; togglePos0 = togglePos[ti]; pressX = x;
+  pressKnob = false; togglePress = false; cancelHold(); holdFired = false;
+  dirty = true;
+  if (helpVisible) {                              // 도움말 풍선: 아무 곳이나 탭하면 닫힘
+    helpVisible = false; cfg.helpShown = true; saveCfg();
     return;
   }
-  if (inBrand(x, y)) {                           // 배색 변경
-    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
-    document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
-    save(); return draw();
-  }
-  if (clockMode) { clockMode = false; return draw(); }
-  if (inHourDial(x, y)) {                        // 시 다이얼: 1시간 단위
+  if (stopAlarm()) return;                        // 알람 중이면 탭은 해제만
+  const inAlarm = inBox(alarmBox, x, y);
+  if (inAlarm || inBox(countBox, x, y)) {         // 알람 / 카운트 다운 스위치: 밀거나 탭
     canvas.setPointerCapture(e.pointerId);
-    beginDrag(dialHour); setValues(angleHours(x, y), minutes); return draw();
+    togglePress = true; toggleCount = !inAlarm; toggleMoved = false;
+    togglePos0 = toggleCount ? countPos : alarmPos; pressX = x;
+    return;
+  }
+  if (inBox(presetBox, x, y)) return openPresets();   // 타이머 종류 관리 화면
+  if (inBox(gearBox, x, y)) return openSettings();    // 톱니바퀴: 설정 화면
+  if (inBox(brandBox, x, y)) {                    // 배색 변경
+    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    save(); applyCfg();
+    return;
+  }
+  if (clockMode) { clockMode = false; return; }   // 시계 모드: 탭하면 타이머 모드로
+  if (inHourDial(x, y)) {                         // 시 다이얼: 1시간 단위
+    canvas.setPointerCapture(e.pointerId);
+    beginDrag(dialHour); setHours(angleHours(x, y)); return;
+  }
+  if (inSecDial(x, y)) {                          // 초 다이얼: 1초 단위
+    canvas.setPointerCapture(e.pointerId);
+    beginDrag(dialSec); setSeconds(angleSeconds(x, y)); return;
   }
   if (!inMinDial(x, y)) return;
   canvas.setPointerCapture(e.pointerId);
-  if (inKnob(x, y)) { pressKnob = true; pressX = x; pressY = y; return; }   // 떼면 시계 모드
+  if (inKnob(x, y)) { pressKnob = true; pressX = x; pressY = y; armHold(); return; }   // 떼면 시계 모드, 누른 채로 있으면 초기화
   beginDrag(dialMin);
-  let m = angleMinutes(x, y);                    // 탭한 위치로 바로 이동
-  if (m === 0 && minutes > 30) m = MAX_MIN;
-  setValues(hours, m);
-  draw();
+  setWholeMinutes(angleMinutes(x, y));            // 탭한 위치로 바로 이동
 });
 canvas.addEventListener("pointermove", e => {
   const [x, y] = pos(e);
-  if (togglePress >= 0) {
+  if (togglePress) {
     const dx = x - pressX;
-    if (Math.abs(dx) > 6) toggleMoved = true;
+    if (Math.abs(dx) > 6 * u) toggleMoved = true;
     if (toggleMoved) {
-      togglePos[togglePress] = Math.max(0, Math.min(1, togglePos0 + dx / ((TOGGLE_W - TOGGLE_H) * toggleUnit)));
-      draw();
+      const p = clamp(togglePos0 + dx / ((TOGGLE_W - TOGGLE_H) * u), 0, 1);
+      if (toggleCount) countPos = p; else alarmPos = p;
+      dirty = true;
     }
     return;
   }
+  if (holdFired) return;                          // 초기화된 뒤에는 손을 뗄 때까지 무시
   if (pressKnob) {
-    if (Math.hypot(x - pressX, y - pressY) > 12 * k && !inKnob(x, y)) { pressKnob = false; beginDrag(dialMin); }
+    // 동그란 부분에서 시작해 밖으로 끌면 다이얼 돌리기 (손떨림 정도는 무시)
+    const far = Math.hypot(x - pressX, y - pressY) > 12 * k;
+    if (far) cancelHold();
+    if (far && !inKnob(x, y)) { pressKnob = false; beginDrag(dialMin); }
     else return;
   }
-  if (dragging === dialHour && dist(x, y, dialHour) > R_KNOB_SUB * 0.5 * k) { setValues(angleHours(x, y), minutes); draw(); }
-  else if (dragging === dialMin && dist(x, y, dialMin) > R_KNOB * 0.5 * k) { dragTo(x, y); draw(); }
+  if (dragging === dialHour && dist(x, y, dialHour) > R_KNOB_SUB * 0.5 * k) setHours(angleHours(x, y));
+  else if (dragging === dialSec && dist(x, y, dialSec) > R_KNOB_SUB * 0.5 * k) setSeconds(angleSeconds(x, y));
+  else if (dragging === dialMin && dist(x, y, dialMin) > R_KNOB * 0.5 * k) setWholeMinutes(angleMinutes(x, y));
 });
 function endPointer(e, cancelled) {
-  if (togglePress >= 0) {
-    const ti = togglePress, cur = ti === 0 ? soundOn : keepOn;
-    togglePress = -1;
-    if (cancelled) setToggle(ti, cur);
-    else if (toggleMoved) setToggle(ti, togglePos[ti] >= 0.5);   // 오른쪽 = 켜짐, 왼쪽 = 꺼짐
-    else setToggle(ti, !cur);                                     // 탭: 전환
+  if (togglePress) {
+    togglePress = false;
+    const cur = toggleCount ? cfg.precount : cfg.sound, p = toggleCount ? countPos : alarmPos;
+    const v = cancelled ? cur : toggleMoved ? p >= 0.5 : !cur;     // 밀기: 오른쪽 = 켜짐, 탭: 전환
+    if (toggleCount) setCount(v); else setAlarm(v);
   } else if (pressKnob) {
     pressKnob = false;
-    if (!cancelled) { clockMode = true; draw(); }
+    cancelHold();
+    if (!cancelled && !holdFired) clockMode = true;   // 짧게 탭: 시계 모드로 (길게 눌러 초기화했으면 그대로)
+    holdFired = false;
   } else if (dragging) {
     dragging = null;
     start();                                     // 놓으면 카운트다운 시작
-    draw();
   }
+  dirty = true;
 }
 canvas.addEventListener("pointerup", e => endPointer(e, false));
 canvas.addEventListener("pointercancel", e => endPointer(e, true));
 
 window.addEventListener("keydown", e => {
+  if (overlayOpen()) return;
   const delta = { ArrowUp: 10, ArrowDown: -10, ArrowRight: 1, ArrowLeft: -1 }[e.key];
-  unlockAudio();
   if (delta !== undefined) { e.preventDefault(); adjust(delta); }
 });
 
+// ================================================================ 설정 / 타이머 종류 화면
+const ov = document.getElementById("ov");
+const overlayOpen = () => !ov.classList.contains("hidden");
+function el(tag, cls, txt) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+function openOverlay(title, build) {
+  ov.innerHTML = "";
+  const hdr = el("div", "hdr");
+  const back = el("button", "back", "←");
+  back.setAttribute("aria-label", L("뒤로", "Back"));
+  back.addEventListener("click", closeOverlay);
+  hdr.append(back, el("div", "ttl", title));
+  const body = el("div", "body");
+  ov.append(hdr, body);
+  build(body);
+  if (!overlayOpen()) ovOpenedAt = performance.now();   // 처음 열 때만 (언어를 바꿔 다시 만들 때는 제외)
+  ov.classList.remove("hidden");
+}
+// 화면을 연 탭이 바로 안의 항목을 누르지 않게 (열린 직후 0.4초 동안의 클릭은 무시)
+let ovOpenedAt = 0;
+ov.addEventListener("click", e => {
+  if (performance.now() - ovOpenedAt < 400) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+function closeOverlay() {
+  if (!overlayOpen()) return;
+  if (previewing) stopSound();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  ov.classList.add("hidden");
+  ov.innerHTML = "";
+  document.querySelectorAll(".mback").forEach(m => m.remove());
+  applyCfg();
+}
+function section(body, title) {
+  body.append(el("div", "sec", title));
+  const card = el("div", "card");
+  body.append(card);
+  return card;
+}
+const divider = () => el("div", "div");
+function titleSub(title, sub) {
+  const t = el("div", "t");
+  t.append(el("div", "t1", title));
+  if (sub) t.append(el("div", "t2", sub));
+  return t;
+}
+function switchRow(title, sub, checked, onChange) {
+  const row = el("div", "row");
+  const sw = el("label", "sw"), inp = el("input");
+  inp.type = "checkbox"; inp.checked = checked;
+  sw.append(inp, el("span", "trk"));
+  inp.addEventListener("change", () => onChange(inp.checked));
+  row.append(titleSub(title, sub), sw);
+  row.addEventListener("click", e => { if (!sw.contains(e.target)) { inp.checked = !inp.checked; onChange(inp.checked); } });
+  return row;
+}
+function clickRow(title, value, onClick) {
+  const row = el("div", "row"), val = el("div", "val", value);
+  row.append(titleSub(title), val, el("div", "chev", "›"));
+  row.addEventListener("click", onClick);
+  row.val = val;
+  return row;
+}
+function seekRow(title, value, onChange, onRelease) {
+  const col = el("div", "seek"), top = el("div", "top"), pct = el("div", "pct", value + "%");
+  top.append(el("div", "t1", title), pct);
+  const r = el("input");
+  r.type = "range"; r.min = 0; r.max = 100; r.value = value;
+  r.addEventListener("input", () => { pct.textContent = r.value + "%"; onChange(+r.value); });
+  r.addEventListener("change", () => onRelease(+r.value));
+  col.append(top, r);
+  return col;
+}
+let radioSeq = 0;
+function radioRow(options, selected, onSelect, swatches) {
+  const g = el("div", "radios"), name = "r" + (++radioSeq);
+  options.forEach((label, i) => {
+    const lb = el("label"), inp = el("input");
+    inp.type = "radio"; inp.name = name; inp.checked = i === selected;
+    inp.addEventListener("change", () => { if (inp.checked) onSelect(i); });
+    lb.append(inp);
+    if (swatches) {                                  // 배색 견본: 배경색 원 + 남은 시간 색 테두리
+      const s = el("span", "swatch");
+      s.style.background = rgb(swatches[i].face); s.style.borderColor = rgb(swatches[i].remain);
+      lb.append(s);
+    }
+    lb.append(document.createTextNode(label));
+    g.append(lb);
+  });
+  return g;
+}
+const setRowsEnabled = (rows, on) => rows.forEach(r => r.classList.toggle("off", !on));
+function setCfg(key, v) { cfg[key] = v; saveCfg(); applyCfg(); }
+
+/** 선택 창 (제목, 내용, 확인/취소) */
+function modal(title, content, onOk, onCancel) {
+  const back = el("div", "mback"), box = el("div", "mbox");
+  const btns = el("div", "mbtns"), cancel = el("button", null, L("취소", "Cancel")), ok = el("button", null, L("확인", "OK"));
+  const close = () => back.remove();
+  cancel.addEventListener("click", () => { close(); if (onCancel) onCancel(); });
+  ok.addEventListener("click", () => { close(); onOk(); });
+  back.addEventListener("click", e => { if (e.target === back) { close(); if (onCancel) onCancel(); } });
+  btns.append(cancel, ok);
+  box.append(el("div", "mttl", title), content, btns);
+  back.append(box);
+  document.body.append(back);
+}
+
+// ---- 설정 화면 (바뀐 값은 바로 저장되고 타이머 화면에 반영됨)
+function openSettings() { openOverlay(L("설정", "Settings"), buildSettings); }
+function buildSettings(body) {
+  // 알람
+  let card = section(body, L("알람", "Alarm"));
+  const alarmSub = [];
+  card.append(switchRow(L("알람 소리 나기", "Alarm sound"),
+    L("타이머가 끝나면 알람 소리를 울립니다 (앱이 열려 있을 때)", "Play an alarm sound when the timer ends (while the app is open)"),
+    cfg.sound, v => { setCfg("sound", v); setRowsEnabled(alarmSub, v); }));
+  card.append(divider());
+  const typeRow = clickRow(L("알람 소리 종류", "Alarm sound type"), alarmTypeName(cfg.alarmType), () => pickAlarmType(typeRow));
+  card.append(typeRow, divider());
+  const volRow = seekRow(L("알람 볼륨", "Alarm volume"), cfg.alarmVol,
+    v => { cfg.alarmVol = v; saveCfg(); }, v => previewAlarm(cfg.alarmType, v));
+  card.append(volRow);
+  alarmSub.push(typeRow, volRow);
+  setRowsEnabled(alarmSub, cfg.sound);
+
+  // 바늘 회전 소리
+  card = section(body, L("바늘 회전 소리", "Hand rotation sound"));
+  const tickSub = [];
+  card.append(switchRow(L("바늘 돌릴 때 소리 나기", "Click when turning hands"),
+    L("시·분·초 바늘을 돌리면 한 칸마다 딸깍 소리가 납니다", "Clicks at each step while turning the hour, minute or second hand"),
+    cfg.tick, v => { setCfg("tick", v); setRowsEnabled(tickSub, v); if (v) tickPreview(cfg.tickVol); }));
+  card.append(divider());
+  const tickVol = seekRow(L("볼륨", "Volume"), cfg.tickVol, v => { cfg.tickVol = v; saveCfg(); }, v => tickPreview(v));
+  card.append(tickVol);
+  tickSub.push(tickVol);
+  setRowsEnabled(tickSub, cfg.tick);
+
+  // 카운트 다운: 시작 방식(5초간 카운트 / 즉시 시작) + 카운트 다운 소리/볼륨
+  card = section(body, L("카운트 다운", "Countdown"));
+  const preSub = [], preVol = [];
+  const refresh = () => { setRowsEnabled(preSub, cfg.precount); setRowsEnabled(preVol, cfg.precount && cfg.precountSound); };
+  card.append(radioRow([L("5초간 카운트", "5-second count"), L("즉시 시작", "Start immediately")], cfg.precount ? 0 : 1,
+    i => { setCfg("precount", i === 0); refresh(); }));
+  card.append(divider());
+  const preSound = switchRow(L("카운트 다운 때 소리 나기", "Countdown sound"),
+    L("5, 4, 3, 2, 1 숫자마다 소리가 납니다", "Beeps at each number 5, 4, 3, 2, 1"),
+    cfg.precountSound, v => { setCfg("precountSound", v); refresh(); if (v) countPreview(cfg.precountVol); });
+  card.append(preSound, divider());
+  const preVolRow = seekRow(L("볼륨", "Volume"), cfg.precountVol, v => { cfg.precountVol = v; saveCfg(); }, v => countPreview(v));
+  card.append(preVolRow);
+  preSub.push(preSound); preVol.push(preVolRow);
+  refresh();
+
+  // 화면
+  card = section(body, L("화면", "Display"));
+  card.append(el("div", "lbl", L("화면 배색", "Color scheme")));
+  const names = langK ? { White: "흰색", Black: "검정", Olive: "올리브" } : {};
+  card.append(radioRow(THEMES.map(t => names[t.name] || t.name), THEMES.indexOf(themeByName(cfg.theme)),
+    i => setCfg("theme", THEMES[i].name), THEMES));
+  card.append(divider());
+  card.append(switchRow(L("디지털 시각 표시하기", "Digital timer display"),
+    L("HO TIMER 옆에 타이머 시간(HH:MM:SS)을 항상 표시합니다", "Always show the timer as HH:MM:SS next to HO TIMER"),
+    cfg.digital, v => setCfg("digital", v)));
+  card.append(divider());
+  card.append(switchRow(L("화면 켜짐 유지", "Keep screen on"),
+    L("타이머가 작동하는 동안 화면이 꺼지지 않습니다", "The screen stays on while the timer runs"),
+    cfg.keepOn, v => setCfg("keepOn", v)));
+  card.append(divider());
+  card.append(el("div", "lbl", L("언어", "Language")));
+  card.append(radioRow(["English", "한국어"], cfg.langK ? 1 : 0, i => {
+    setCfg("langK", i === 1);
+    const top = body.scrollTop;
+    openSettings();                                   // 설정 화면 글자도 바로 바꿈
+    ov.querySelector(".body").scrollTop = top;
+  }));
+
+  // 타이머
+  card = section(body, L("타이머", "Timer"));
+  card.append(el("div", "lbl", L("타이머 방향", "Timer direction")));
+  card.append(radioRow([L("반시계 방향", "Counterclockwise"), L("시계 방향", "Clockwise")], cfg.cw ? 1 : 0,
+    i => setCfg("cw", i === 1)));
+}
+
+/** 알람 소리 종류 고르기 (누르면 미리 듣기, 확인을 누르면 저장) */
+function pickAlarmType(row) {
+  let sel = cfg.alarmType;
+  const list = el("div", "mlist");
+  ALARM_TYPES.forEach((t, i) => {
+    const lb = el("label"), inp = el("input");
+    inp.type = "radio"; inp.name = "atype"; inp.checked = i === sel;
+    inp.addEventListener("change", () => { if (inp.checked) { sel = i; previewAlarm(i, Math.max(cfg.alarmVol, 1)); } });
+    lb.append(inp, document.createTextNode(L(t.ko, t.en)));
+    list.append(lb);
+  });
+  modal(L("알람 소리 종류", "Alarm sound type"), list, () => {
+    stopSound();
+    cfg.alarmType = sel; saveCfg();
+    row.val.textContent = alarmTypeName(sel);
+  }, () => stopSound());
+}
+
+// ---- 타이머 종류: 사전 설정 타이머 10개 (제목, 시각 HH:MM:SS, 적용 버튼)
+const hms = s => `${p2(Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`;
+function openPresets() { openOverlay(L("타이머 종류", "Timer presets"), buildPresets); }
+function buildPresets(body) {
+  body.append(el("div", "desc", L("제목과 시각을 눌러 바꿀 수 있습니다. 적용을 누르면 그 시간으로 타이머가 바로 시작됩니다.",
+    "Tap a title or time to change it. Tap Apply to start the timer with that time.")));
+  const card = el("div", "card");
+  cfg.presets.forEach((p, i) => {
+    if (i > 0) card.append(divider());
+    const row = el("div", "prow");
+    const title = el("input", "ptitle");
+    title.type = "text"; title.value = p.title || ""; title.placeholder = L(`타이머 ${i + 1}`, `Timer ${i + 1}`);
+    title.enterKeyHint = "done";
+    title.addEventListener("input", () => { cfg.presets[i].title = title.value.trim(); saveCfg(); });   // 바로 저장
+    title.addEventListener("keydown", e => { if (e.key === "Enter") title.blur(); });
+    const time = el("button", "ptime", hms(p.sec));
+    time.setAttribute("aria-label", L("타이머 시각", "Timer time"));
+    time.addEventListener("click", () => pickTime(cfg.presets[i].sec, sec => {
+      cfg.presets[i].sec = sec; saveCfg(); time.textContent = hms(sec);
+    }));
+    const apply = el("button", "papply", L("적용", "Apply"));
+    apply.addEventListener("click", () => {
+      const sec = clamp(cfg.presets[i].sec | 0, 0, PRESET_MAX_SEC);
+      closeOverlay();
+      startPreset(sec);                                // 타이머 화면으로 (바로 카운트다운)
+    });
+    row.append(el("div", "pnum", String(i + 1)), title, time, apply);
+    card.append(row);
+  });
+  body.append(card);
+}
+/** 시/분/초 선택 창 (0:00:00 ~ 11:59:59) */
+function pickTime(sec, onPicked) {
+  const box = el("div", "tpick");
+  const sel = (max, v, label) => {
+    const col = el("div", "col"), s = el("select");
+    for (let i = 0; i <= max; i++) { const o = el("option", null, p2(i)); o.value = i; s.append(o); }
+    s.value = v;
+    col.append(el("div", null, label), s);
+    return [col, s];
+  };
+  const [ch, sh] = sel(11, Math.floor(sec / 3600), L("시", "H"));
+  const [cm, sm] = sel(59, Math.floor(sec / 60) % 60, L("분", "M"));
+  const [cs, ss] = sel(59, sec % 60, L("초", "S"));
+  box.append(ch, el("div", "colon", ":"), cm, el("div", "colon", ":"), cs);
+  modal(L("타이머 시각", "Timer time"), box, () => onPicked(+sh.value * 3600 + +sm.value * 60 + +ss.value));
+}
+
 // ================================================================ 화면 꺼짐 방지 (지원 브라우저)
-// 상시 화면: 스위치가 켜져 있고 타이머 작동 중(또는 알람 깜빡임 중)일 때만 화면 꺼짐 방지
+// 화면 켜짐 유지가 켜져 있고 타이머 작동 중(또는 알람 깜빡임 / 카운트 다운 중)일 때만
 let wakeLock = null, wakeBusy = false;
 async function updateWakeLock() {
-  const want = keepOn && (endAt !== 0 || alarmStart >= 0) && document.visibilityState === "visible";
+  const want = cfg.keepOn && (endAt !== 0 || alarmStart >= 0 || preStart >= 0) && document.visibilityState === "visible";
   if (wakeBusy || !("wakeLock" in navigator) || want === !!wakeLock) return;
   wakeBusy = true;
   try {
@@ -709,15 +1510,14 @@ async function updateWakeLock() {
   wakeBusy = false;
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") { tick(); draw(); }
+  if (document.visibilityState === "visible") { tick(); dirty = true; }
   updateWakeLock();
 });
 
 // ================================================================ 루프
-let lastKey = "";
 /* iPhone 홈 화면 앱은 처음 열릴 때 화면 크기가 잠시 뒤에 확정되는데 resize 이벤트가 오지 않을 수 있음
    → 캔버스가 늘어나 원이 타원으로 보임. 실제 표시 크기/안전 영역이 바뀌면 바로 다시 배치. */
-let layoutCheck = 0;
+let layoutCheck = 0, lastKey = "";
 function needsLayout() {
   const r = canvas.getBoundingClientRect();
   if (Math.abs(r.width - W) > 0.5 || Math.abs(r.height - H) > 0.5) return true;
@@ -730,13 +1530,13 @@ function needsLayout() {
   }
   return false;
 }
-
 function loop() {
   if (needsLayout()) layout();
   tick();
-  const ct = clockText();
-  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}|${clockMode}|${theme.name}|${togglePos.join()}`;
-  if ((alarmStart >= 0 && !clockMode) || key !== lastKey) {          // 깜빡임 중이거나 바뀐 것이 있을 때만
+  const ct = clockStrings();
+  const key = `${ct.date}${ct.hm}${ct.ampm}${ct.colon}|${hours}|${minutes}`;
+  const anim = (alarmStart >= 0 || preStart >= 0) && !clockMode;      // 깜빡임 / 카운트 다운 애니메이션
+  if (!overlayOpen() && (dirty || anim || key !== lastKey)) {
     lastKey = key;
     draw();
   }
@@ -744,7 +1544,8 @@ function loop() {
 }
 
 loadState();
-document.querySelector('meta[name="theme-color"]').content = rgb(theme.face);
+setAlarmSrc(cfg.alarmType, cfg.alarmVol);
+if (helpVisible) clockMode = false;
 window.addEventListener("resize", layout);
 window.addEventListener("orientationchange", () => setTimeout(layout, 300));
 window.addEventListener("pageshow", layout);
@@ -754,6 +1555,7 @@ layout();
 for (const ms of [100, 500, 1500]) setTimeout(layout, ms);      // 처음 열릴 때 화면 크기 확정 대비
 tick();
 requestAnimationFrame(loop);
+setInterval(tick, 250);          // 화면 갱신(requestAnimationFrame)이 늦어져도 카운트다운/알람은 제때 처리
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   // updateViaCache: "none" → sw.js 자체도 항상 서버에서 확인 (홈 화면 앱 업데이트 지연 방지)
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
